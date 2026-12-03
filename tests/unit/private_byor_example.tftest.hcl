@@ -44,6 +44,8 @@ mock_provider "azurerm" {
   }
 }
 
+mock_provider "modtm" {}
+
 mock_provider "random" {}
 mock_provider "time" {}
 mock_provider "tls" {}
