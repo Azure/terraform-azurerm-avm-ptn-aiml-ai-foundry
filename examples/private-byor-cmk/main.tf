@@ -12,7 +12,7 @@ terraform {
     }
     # tflint-ignore: terraform_unused_required_providers
     modtm = {
-      source  = "Azure/modtm"
+      source  = "registry.terraform.io/azure/modtm"
       version = "~> 0.3"
     }
     random = {
