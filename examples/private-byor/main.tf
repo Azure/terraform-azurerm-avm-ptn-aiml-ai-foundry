@@ -15,6 +15,7 @@ terraform {
       source  = "registry.terraform.io/azure/modtm"
       version = "~> 0.3"
     }
+    # tflint-ignore: terraform_unused_required_providers
     random = {
       source  = "hashicorp/random"
       version = "~> 3.5"
