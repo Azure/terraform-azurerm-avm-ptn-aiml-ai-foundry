@@ -161,16 +161,16 @@ variables {
 run "injected_byor_example_requires_both_hosts" {
   command   = apply
   state_key = "injected_example"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+    tls     = tls
+  }
 
   module {
     source = "./examples/private-byor"
-    providers = {
-      azapi   = azapi
-      azurerm = azurerm
-      random  = random
-      time    = time
-      tls     = tls
-    }
   }
 
   assert {
@@ -208,16 +208,16 @@ run "injected_byor_example_requires_both_hosts" {
 run "example_rejects_missing_account_host" {
   command   = plan
   state_key = "missing_account"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+    tls     = tls
+  }
 
   module {
     source = "./examples/private-byor"
-    providers = {
-      azapi   = azapi
-      azurerm = azurerm
-      random  = random
-      time    = time
-      tls     = tls
-    }
   }
 
   override_module {
@@ -234,16 +234,16 @@ run "example_rejects_missing_account_host" {
 run "example_rejects_missing_project_host" {
   command   = plan
   state_key = "missing_project"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+    tls     = tls
+  }
 
   module {
     source = "./examples/private-byor"
-    providers = {
-      azapi   = azapi
-      azurerm = azurerm
-      random  = random
-      time    = time
-      tls     = tls
-    }
   }
 
   override_module {

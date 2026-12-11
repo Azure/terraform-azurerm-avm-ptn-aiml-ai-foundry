@@ -109,6 +109,12 @@ variables {
 run "injected_agents_create_account_and_project_hosts_with_cmk" {
   command   = apply
   state_key = "injected"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -173,6 +179,12 @@ run "injected_agents_create_account_and_project_hosts_with_cmk" {
 run "non_injected_agents_retain_account_and_project_hosts" {
   command   = apply
   state_key = "non_injected"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -200,6 +212,12 @@ run "non_injected_agents_retain_account_and_project_hosts" {
 run "disabled_agents_skip_both_hosts_even_with_injection" {
   command   = apply
   state_key = "disabled"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -225,6 +243,12 @@ run "disabled_agents_skip_both_hosts_even_with_injection" {
 run "account_host_does_not_require_project_connections" {
   command   = apply
   state_key = "without_connections"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_projects = {
@@ -250,6 +274,12 @@ run "account_host_does_not_require_project_connections" {
 run "injected_default_preserves_platform_host_ownership" {
   command   = apply
   state_key = "platform_owned"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -273,6 +303,12 @@ run "injected_default_preserves_platform_host_ownership" {
 run "empty_injections_without_opt_in_preserve_released_behavior" {
   command   = apply
   state_key = "empty_default"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -290,6 +326,12 @@ run "empty_injections_without_opt_in_preserve_released_behavior" {
 run "selects_agent_injection_by_scenario_not_list_position" {
   command   = apply
   state_key = "scenario_selection"
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -316,6 +358,12 @@ run "selects_agent_injection_by_scenario_not_list_position" {
 
 run "rejects_opt_in_without_injection" {
   command = plan
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -328,6 +376,12 @@ run "rejects_opt_in_without_injection" {
 
 run "rejects_opt_in_with_empty_injections" {
   command = plan
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -341,6 +395,12 @@ run "rejects_opt_in_with_empty_injections" {
 
 run "rejects_opt_in_with_disabled_agents" {
   command = plan
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -356,6 +416,12 @@ run "rejects_opt_in_with_disabled_agents" {
 
 run "rejects_ambiguous_agent_injections" {
   command = plan
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -372,6 +438,12 @@ run "rejects_ambiguous_agent_injections" {
 
 run "rejects_microsoft_managed_agent_network" {
   command = plan
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -388,6 +460,12 @@ run "rejects_microsoft_managed_agent_network" {
 
 run "rejects_unsupported_injection_scenario" {
   command = plan
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
@@ -404,6 +482,12 @@ run "rejects_unsupported_injection_scenario" {
 
 run "rejects_invalid_subnet_arm_id" {
   command = plan
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    random  = random
+    time    = time
+  }
 
   variables {
     ai_foundry = {
