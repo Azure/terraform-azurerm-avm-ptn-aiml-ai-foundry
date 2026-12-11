@@ -25,7 +25,7 @@ module "key_vault" {
     "vault" = {
       name                          = "${try(each.value.name, null) != null ? each.value.name : (try(var.base_name, null) != null ? "${var.base_name}-kv-${random_string.resource_token.result}" : "kv-fndry-${random_string.resource_token.result}")}-vault-pe"
       private_dns_zone_group_name   = "default"
-      private_dns_zone_resource_ids = each.value.private_dns_zone_resource_id != null ? [each.value.private_dns_zone_resource_id] : []
+      private_dns_zone_resource_ids = [each.value.private_dns_zone_resource_id]
       subnet_resource_id            = var.private_endpoint_subnet_resource_id
       subresource_name              = "vault"
     }
@@ -66,7 +66,7 @@ module "storage_account" {
     endpoint.type => {
       name                          = "${try(each.value.name, null) != null ? each.value.name : (try(var.base_name, null) != null ? "${local.base_name_storage}${lower(each.key)}fndrysa${random_string.resource_token.result}" : "${lower(each.key)}fndrysa${random_string.resource_token.result}")}-${endpoint.type}-pe"
       private_dns_zone_group_name   = "default"
-      private_dns_zone_resource_ids = endpoint.private_dns_zone_resource_id != null ? [endpoint.private_dns_zone_resource_id] : []
+      private_dns_zone_resource_ids = [endpoint.private_dns_zone_resource_id]
       subnet_resource_id            = var.private_endpoint_subnet_resource_id
       subresource_name              = endpoint.type
     }
