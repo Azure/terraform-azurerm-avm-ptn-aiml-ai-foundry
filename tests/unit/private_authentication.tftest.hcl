@@ -19,7 +19,7 @@ mock_provider "azurerm" {
   }
 }
 
-mock_provider "modtm" {}
+
 
 mock_provider "random" {}
 
@@ -107,7 +107,6 @@ run "released_auth_wrapper" {
   providers = {
     azapi   = azapi
     azurerm = azurerm
-    modtm   = modtm
     random  = random
     time    = time
   }

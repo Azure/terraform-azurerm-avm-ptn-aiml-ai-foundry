@@ -164,6 +164,13 @@ run "injected_byor_example_requires_both_hosts" {
 
   module {
     source = "./examples/private-byor"
+    providers = {
+      azapi   = azapi
+      azurerm = azurerm
+      random  = random
+      time    = time
+      tls     = tls
+    }
   }
 
   assert {
@@ -204,6 +211,13 @@ run "example_rejects_missing_account_host" {
 
   module {
     source = "./examples/private-byor"
+    providers = {
+      azapi   = azapi
+      azurerm = azurerm
+      random  = random
+      time    = time
+      tls     = tls
+    }
   }
 
   override_module {
@@ -223,6 +237,13 @@ run "example_rejects_missing_project_host" {
 
   module {
     source = "./examples/private-byor"
+    providers = {
+      azapi   = azapi
+      azurerm = azurerm
+      random  = random
+      time    = time
+      tls     = tls
+    }
   }
 
   override_module {
