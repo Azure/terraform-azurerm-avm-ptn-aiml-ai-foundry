@@ -30,7 +30,9 @@ mock_provider "azurerm" {
   }
 }
 
-mock_provider "modtm" {}
+mock_provider "modtm" {
+  source = "registry.terraform.io/azure/modtm"
+}
 
 mock_provider "random" {}
 
