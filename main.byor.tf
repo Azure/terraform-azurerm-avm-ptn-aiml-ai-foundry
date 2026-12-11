@@ -8,12 +8,12 @@ module "avm_utl_regions" {
 
 module "key_vault" {
   source   = "Azure/avm-res-keyvault-vault/azurerm"
-  version  = "0.10.2"
+  version  = "0.13.0"
   for_each = { for k, v in var.key_vault_definition : k => v if v.existing_resource_id == null && var.create_byor == true }
 
   location                        = var.location
   name                            = try(each.value.name, null) != null ? each.value.name : (try(var.base_name, null) != null ? "${var.base_name}-kv-${random_string.resource_token.result}" : "kv-fndry-${random_string.resource_token.result}")
-  resource_group_name             = local.resource_group_name
+  parent_id                       = var.resource_group_resource_id
   tenant_id                       = each.value.tenant_id != null ? each.value.tenant_id : data.azurerm_client_config.current.tenant_id
   diagnostic_settings             = each.value.diagnostic_settings
   enable_telemetry                = var.enable_telemetry
@@ -23,7 +23,9 @@ module "key_vault" {
   network_acls                    = each.value.network_acls
   private_endpoints = var.create_private_endpoints ? {
     "vault" = {
-      private_dns_zone_resource_ids = each.value.private_dns_zone_resource_id != null ? [each.value.private_dns_zone_resource_id] : []
+      name                          = "${try(each.value.name, null) != null ? each.value.name : (try(var.base_name, null) != null ? "${var.base_name}-kv-${random_string.resource_token.result}" : "kv-fndry-${random_string.resource_token.result}")}-vault-pe"
+      private_dns_zone_group_name   = "default"
+      private_dns_zone_resource_ids = [each.value.private_dns_zone_resource_id]
       subnet_resource_id            = var.private_endpoint_subnet_resource_id
       subresource_name              = "vault"
     }
@@ -46,12 +48,12 @@ module "key_vault" {
 
 module "storage_account" {
   source   = "Azure/avm-res-storage-storageaccount/azurerm"
-  version  = "0.6.9"
+  version  = "0.11.0"
   for_each = { for k, v in var.storage_account_definition : k => v if v.existing_resource_id == null && var.create_byor == true }
 
   location                            = var.location
   name                                = try(each.value.name, null) != null ? each.value.name : (try(var.base_name, null) != null ? "${local.base_name_storage}${lower(each.key)}fndrysa${random_string.resource_token.result}" : "${lower(each.key)}fndrysa${random_string.resource_token.result}")
-  resource_group_name                 = local.resource_group_name
+  parent_id                           = var.resource_group_resource_id
   access_tier                         = each.value.access_tier
   account_kind                        = each.value.account_kind
   account_replication_type            = each.value.account_replication_type
@@ -63,7 +65,8 @@ module "storage_account" {
     for endpoint in each.value.endpoints :
     endpoint.type => {
       name                          = "${try(each.value.name, null) != null ? each.value.name : (try(var.base_name, null) != null ? "${local.base_name_storage}${lower(each.key)}fndrysa${random_string.resource_token.result}" : "${lower(each.key)}fndrysa${random_string.resource_token.result}")}-${endpoint.type}-pe"
-      private_dns_zone_resource_ids = endpoint.private_dns_zone_resource_id != null ? [endpoint.private_dns_zone_resource_id] : []
+      private_dns_zone_group_name   = "default"
+      private_dns_zone_resource_ids = [endpoint.private_dns_zone_resource_id]
       subnet_resource_id            = var.private_endpoint_subnet_resource_id
       subresource_name              = endpoint.type
     }

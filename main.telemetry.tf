@@ -74,13 +74,6 @@ locals {
   avm_telemetry_version_token = replace(coalesce(local.avm_module_version, "0.0.0"), ".", "-")
 }
 
-removed {
-  from = modtm_telemetry.telemetry
-  lifecycle {
-    destroy = false
-  }
-}
-
 resource "terraform_data" "telemetry" {
   count = var.enable_telemetry ? 1 : 0
 }
