@@ -42,10 +42,6 @@ variables {
 
 run "unknown" {
   command = plan
-
-  module {
-    source = "../../tests/fixtures/unknown-project-identities"
-  }
 }
 
 run "shared_alias_creates_one_grant_and_preserves_azure_names" {
