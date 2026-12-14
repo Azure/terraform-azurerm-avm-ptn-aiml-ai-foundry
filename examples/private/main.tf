@@ -242,7 +242,7 @@ resource "azurerm_public_ip" "example" {
 
 module "bastion_host" {
   source  = "Azure/avm-res-network-bastionhost/azurerm"
-  version = "0.9.0"
+  version = "0.10.0"
 
   location         = azurerm_resource_group.this.location
   name             = module.naming.names.bastion_host.name_unique
@@ -261,7 +261,7 @@ module "bastion_host" {
 
 module "virtual_machine" {
   source  = "Azure/avm-res-compute-virtualmachine/azurerm"
-  version = "0.21.0"
+  version = "0.22.0"
 
   location                                               = azurerm_resource_group.this.location
   name                                                   = module.naming.names.compute_virtual_machine.name_unique

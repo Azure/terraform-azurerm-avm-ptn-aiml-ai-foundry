@@ -112,11 +112,11 @@ resource "azapi_resource" "ai_search" {
 
 module "key_vault" {
   source  = "Azure/avm-res-keyvault-vault/azurerm"
-  version = "0.10.2"
+  version = "0.13.0"
 
   location                        = azurerm_resource_group.this.location
   name                            = module.naming.names.key_vault_vault.name_unique
-  resource_group_name             = azurerm_resource_group.this.name
+  parent_id                       = azurerm_resource_group.this.id
   tenant_id                       = data.azurerm_client_config.current.tenant_id
   enable_telemetry                = var.enable_telemetry
   enabled_for_deployment          = true
@@ -130,11 +130,11 @@ module "key_vault" {
 
 module "storage_account" {
   source  = "Azure/avm-res-storage-storageaccount/azurerm"
-  version = "0.6.9"
+  version = "0.11.0"
 
   location                 = azurerm_resource_group.this.location
   name                     = module.naming.names.storage_account.name_unique
-  resource_group_name      = azurerm_resource_group.this.name
+  parent_id                = azurerm_resource_group.this.id
   access_tier              = "Hot"
   account_kind             = "StorageV2"
   account_replication_type = "ZRS"
@@ -144,7 +144,7 @@ module "storage_account" {
 
 module "cosmosdb" {
   source  = "Azure/avm-res-documentdb-databaseaccount/azurerm"
-  version = "0.10.0"
+  version = "0.12.0"
 
   location            = azurerm_resource_group.this.location
   name                = module.naming.names.database_account.name_unique

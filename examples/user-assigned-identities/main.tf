@@ -71,7 +71,7 @@ resource "azapi_resource" "resource_group" {
 
 module "user_assigned_identity" {
   source  = "Azure/avm-res-managedidentity-userassignedidentity/azurerm"
-  version = "0.5.3"
+  version = "0.6.0"
 
   location            = azapi_resource.resource_group.location
   name                = "uami-${module.naming.names.resource_group.name_unique}"

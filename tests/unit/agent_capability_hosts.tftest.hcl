@@ -34,8 +34,6 @@ mock_provider "random" {}
 
 mock_provider "time" {}
 
-mock_provider "tls" {}
-
 override_module {
   target = module.avm_utl_regions
   outputs = {
@@ -116,7 +114,6 @@ run "injected_agents_create_account_and_project_hosts_with_cmk" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -187,7 +184,6 @@ run "non_injected_agents_retain_account_and_project_hosts" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -221,7 +217,6 @@ run "disabled_agents_skip_both_hosts_even_with_injection" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -253,7 +248,6 @@ run "account_host_does_not_require_project_connections" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -285,7 +279,6 @@ run "injected_default_preserves_platform_host_ownership" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -315,7 +308,6 @@ run "empty_injections_without_opt_in_preserve_released_behavior" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -339,7 +331,6 @@ run "selects_agent_injection_by_scenario_not_list_position" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -372,7 +363,6 @@ run "rejects_opt_in_without_injection" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -391,7 +381,6 @@ run "rejects_opt_in_with_empty_injections" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -411,7 +400,6 @@ run "rejects_opt_in_with_disabled_agents" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -433,7 +421,6 @@ run "rejects_ambiguous_agent_injections" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -456,7 +443,6 @@ run "rejects_microsoft_managed_agent_network" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -479,7 +465,6 @@ run "rejects_unsupported_injection_scenario" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
@@ -502,7 +487,6 @@ run "rejects_invalid_subnet_arm_id" {
     azurerm = azurerm
     random  = random
     time    = time
-    tls     = tls
   }
 
   variables {
