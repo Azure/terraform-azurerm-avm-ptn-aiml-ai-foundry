@@ -110,6 +110,12 @@ run "released_auth_wrapper" {
     time    = time
   }
 
+  providers = {
+    azapi   = azapi
+    azurerm = azurerm
+    time    = time
+  }
+
   assert {
     condition     = output.local_authentication_disabled == true
     error_message = "The upstream authentication wrapper must retain its secure SQL API account configuration."
