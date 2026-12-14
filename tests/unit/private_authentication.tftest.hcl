@@ -104,13 +104,6 @@ run "released_auth_wrapper" {
     source = "./tests/fixtures/private_authentication"
   }
 
-  providers = {
-    azapi   = azapi
-    azurerm = azurerm
-    random  = random
-    time    = time
-  }
-
   assert {
     condition     = output.local_authentication_disabled == true
     error_message = "The upstream authentication wrapper must retain its secure SQL API account configuration."
