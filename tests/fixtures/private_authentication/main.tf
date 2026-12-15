@@ -1,6 +1,6 @@
 module "cosmosdb" {
   source  = "Azure/avm-res-documentdb-databaseaccount/azurerm"
-  version = "0.11.0"
+  version = "0.12.0"
 
   location                      = "australiaeast"
   name                          = "test-cosmos"
