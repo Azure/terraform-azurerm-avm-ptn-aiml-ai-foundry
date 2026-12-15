@@ -18,6 +18,11 @@ on:
         required: false
         type: string
         default: ''
+      avmAuthoringVersion:
+        description: 'Exact Avm.Authoring version or version range for a manual Gallery qualification run.'
+        required: false
+        type: string
+        default: ''
 
 jobs:
   run-managed-workflow:
@@ -35,6 +40,7 @@ jobs:
     with:
       authoringSource: ${{ inputs.authoringSource || 'gallery' }}
       authoringRef: ${{ inputs.authoringRef || '' }}
+      avm-authoring-version: ${{ github.event_name == 'pull_request' && '1.11.2' || inputs.avmAuthoringVersion || '' }}
     secrets: inherit
     permissions:
       id-token: write
