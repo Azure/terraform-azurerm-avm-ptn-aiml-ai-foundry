@@ -18,7 +18,13 @@ mock_provider "azapi" {
       }
     }
   }
+  mock_data "azapi_client_config" {
+    defaults = {
+      subscription_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000"
+    }
+  }
 }
+
 mock_provider "random" {}
 
 variables {
@@ -75,6 +81,10 @@ run "vault_with_managed_dns_and_diagnostics" {
     )
     error_message = "The endpoint must use its own resource group and the supplied private DNS zone."
   }
+  providers = {
+    azapi  = azapi
+    random = random
+  }
 }
 
 run "externally_managed_dns" {
@@ -87,5 +97,9 @@ run "externally_managed_dns" {
   assert {
     condition     = length(azapi_resource.private_endpoints) == 1 && length(azapi_resource.private_dns_zone_groups) == 0
     error_message = "External DNS ownership must not suppress endpoint creation."
+  }
+  providers = {
+    azapi  = azapi
+    random = random
   }
 }

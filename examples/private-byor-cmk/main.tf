@@ -10,6 +10,7 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.5"
     }
+    # tflint-ignore: terraform_unused_required_providers
     time = {
       source  = "hashicorp/time"
       version = "~> 0.12"
@@ -222,8 +223,7 @@ module "virtual_machine" {
   resource_group_name = azapi_resource.resource_group.name
   zone                = "1"
   account_credentials = {
-    admin_credentials                = { username = "azureadmin" }
-    password_authentication_disabled = false
+    admin_credentials = { username = "azureadmin" }
   }
   bypass_platform_safety_checks_on_user_schedule_enabled = false
   computer_name                                          = module.naming.names.virtual_machine_windows.name_unique

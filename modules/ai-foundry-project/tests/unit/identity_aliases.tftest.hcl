@@ -21,8 +21,8 @@ mock_provider "azapi" {
   }
 }
 
-
 mock_provider "random" {}
+
 mock_provider "time" {}
 
 variables {
@@ -88,6 +88,11 @@ run "shared_alias_creates_one_grant_and_preserves_azure_names" {
     )
     error_message = "Azure assignment names must remain derived from principal IDs, not tracking aliases."
   }
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "released_system_identity_outputs_remain_azure_derived" {
@@ -125,6 +130,11 @@ run "released_system_identity_outputs_remain_azure_derived" {
     )
     error_message = "Existing service assignments must retain the actual system-assigned principal rather than a configured or generated substitute."
   }
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "user_alias_cannot_overwrite_system_identity_or_legacy_keys" {
@@ -146,6 +156,11 @@ run "user_alias_cannot_overwrite_system_identity_or_legacy_keys" {
     )
     error_message = "SMI connection keys and released principal-ID grant keys must remain intact even for a reserved-looking user alias."
   }
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "rejects_different_ids_under_shared_alias" {
@@ -164,6 +179,11 @@ run "rejects_different_ids_under_shared_alias" {
   }
 
   expect_failures = [var.user_assigned_identities]
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "rejects_duplicate_ids_under_different_aliases" {
@@ -177,6 +197,11 @@ run "rejects_duplicate_ids_under_different_aliases" {
   }
 
   expect_failures = [var.user_assigned_identities]
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "rejects_duplicate_ids_across_old_and_new_inputs" {
@@ -192,6 +217,11 @@ run "rejects_duplicate_ids_across_old_and_new_inputs" {
   }
 
   expect_failures = [var.user_assigned_identities]
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "rejects_invalid_identity_id" {
@@ -202,6 +232,11 @@ run "rejects_invalid_identity_id" {
   }
 
   expect_failures = [var.user_assigned_identities]
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "rejects_duplicate_legacy_and_alias_principals" {
@@ -219,6 +254,11 @@ run "rejects_duplicate_legacy_and_alias_principals" {
     azapi_resource.enterprise_memory_db_account_umi,
     azapi_resource.storage_blob_data_owner_account_umi,
   ]
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "agent_without_connections_has_no_capability_host" {
@@ -231,6 +271,11 @@ run "agent_without_connections_has_no_capability_host" {
   assert {
     condition     = output.ai_agent_capability_host_id == null
     error_message = "The capability-host output must match the resource's creation condition."
+  }
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }
 
@@ -251,6 +296,11 @@ run "aliases_added" {
     condition     = keys(data.azapi_resource.project_user_assigned_identity) == ["identity:application", "identity:worker"]
     error_message = "Lookup instances must use caller-owned aliases."
   }
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "alias_order_is_irrelevant" {
@@ -270,6 +320,11 @@ run "alias_order_is_irrelevant" {
     condition     = output.resource_id == run.aliases_added.resource_id && keys(data.azapi_resource.project_user_assigned_identity) == ["identity:application", "identity:worker"]
     error_message = "Reordering map entries must retain the project and its lookup instance keys."
   }
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
+  }
 }
 
 run "removing_alias_retains_other_instances" {
@@ -287,5 +342,10 @@ run "removing_alias_retains_other_instances" {
   assert {
     condition     = output.resource_id == run.aliases_added.resource_id && keys(data.azapi_resource.project_user_assigned_identity) == ["identity:application"]
     error_message = "Removing a user alias must not renumber surviving lookup instances or replace the project."
+  }
+  providers = {
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }

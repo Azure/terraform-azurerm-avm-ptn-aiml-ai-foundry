@@ -54,16 +54,7 @@ terraform {
   required_providers {
     azapi = {
       source  = "Azure/azapi"
-      version = "~> 2.0"
-    }
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 4.0"
-    }
-    # tflint-ignore: terraform_unused_required_providers
-    modtm = {
-      source  = "Azure/modtm"
-      version = "~> 0.3"
+      version = "~> 2.12"
     }
     random = {
       source  = "hashicorp/random"
@@ -72,24 +63,17 @@ terraform {
   }
 }
 
-provider "azurerm" {
-  storage_use_azuread = true
-  features {
-    resource_group {
-      prevent_deletion_if_contains_resources = false
-    }
-  }
-}
+provider "azapi" {}
 
 locals {
   base_name = "pubbyor"
 }
 
-data "azurerm_client_config" "current" {}
+data "azapi_client_config" "current" {}
 
 module "regions" {
   source  = "Azure/avm-utl-regions/azurerm"
-  version = "0.13.0"
+  version = "0.15.0"
 
   location               = var.location
   enable_telemetry       = var.enable_telemetry
@@ -104,31 +88,41 @@ resource "random_shuffle" "locations" {
 
 module "naming" {
   source  = "Azure/avm-utl-naming/azure"
-  version = "0.2.0"
+  version = "0.3.0"
 
   suffix        = [local.base_name]
   unique-length = 5
 }
 
-resource "azurerm_resource_group" "this" {
-  location = random_shuffle.locations.result[0]
-  name     = module.naming.names.resource_group.name_unique
+resource "azapi_resource" "resource_group" {
+  location               = random_shuffle.locations.result[0]
+  name                   = module.naming.names.resource_group.name_unique
+  parent_id              = data.azapi_client_config.current.subscription_resource_id
+  type                   = "Microsoft.Resources/resourceGroups@2025-04-01"
+  body                   = {}
+  response_export_values = []
 }
 
-resource "azurerm_log_analytics_workspace" "this" {
-  location            = azurerm_resource_group.this.location
-  name                = module.naming.names.operational_insights_workspace.name_unique
-  resource_group_name = azurerm_resource_group.this.name
-  retention_in_days   = 30
-  sku                 = "PerGB2018"
+resource "azapi_resource" "workspace" {
+  location  = azapi_resource.resource_group.location
+  name      = module.naming.names.operational_insights_workspace.name_unique
+  parent_id = azapi_resource.resource_group.id
+  type      = "Microsoft.OperationalInsights/workspaces@2023-09-01"
+  body = {
+    properties = {
+      sku             = { name = "PerGB2018" }
+      retentionInDays = 30
+    }
+  }
+  response_export_values = []
 }
 
 # BYOR
 
 resource "azapi_resource" "ai_search" {
-  location  = azurerm_resource_group.this.location
+  location  = azapi_resource.resource_group.location
   name      = module.naming.names.search_service.name_unique
-  parent_id = azurerm_resource_group.this.id
+  parent_id = azapi_resource.resource_group.id
   type      = "Microsoft.Search/searchServices@2024-06-01-preview"
   body = {
     sku = {
@@ -161,17 +155,17 @@ resource "azapi_resource" "ai_search" {
       }
     }
   }
+  response_export_values    = []
   schema_validation_enabled = true
 }
 
 module "key_vault" {
-  source  = "Azure/avm-res-keyvault-vault/azurerm"
-  version = "0.10.2"
+  source = "../../modules/key-vault"
 
-  location                        = azurerm_resource_group.this.location
+  location                        = azapi_resource.resource_group.location
   name                            = module.naming.names.key_vault_vault.name_unique
-  resource_group_name             = azurerm_resource_group.this.name
-  tenant_id                       = data.azurerm_client_config.current.tenant_id
+  parent_id                       = azapi_resource.resource_group.id
+  tenant_id                       = data.azapi_client_config.current.tenant_id
   enable_telemetry                = var.enable_telemetry
   enabled_for_deployment          = true
   enabled_for_disk_encryption     = true
@@ -184,25 +178,23 @@ module "key_vault" {
 
 module "storage_account" {
   source  = "Azure/avm-res-storage-storageaccount/azurerm"
-  version = "0.6.9"
+  version = "0.11.0"
 
-  location                 = azurerm_resource_group.this.location
-  name                     = module.naming.names.storage_account.name_unique
-  resource_group_name      = azurerm_resource_group.this.name
-  access_tier              = "Hot"
-  account_kind             = "StorageV2"
-  account_replication_type = "ZRS"
-  account_tier             = "Standard"
-  enable_telemetry         = var.enable_telemetry
+  location         = azapi_resource.resource_group.location
+  name             = module.naming.names.storage_account.name_unique
+  parent_id        = azapi_resource.resource_group.id
+  access_tier      = "Hot"
+  account_kind     = "StorageV2"
+  account_sku_name = "Standard_ZRS"
+  enable_telemetry = var.enable_telemetry
 }
 
 module "cosmosdb" {
-  source  = "Azure/avm-res-documentdb-databaseaccount/azurerm"
-  version = "0.10.0"
+  source = "../../modules/cosmos-db"
 
-  location            = azurerm_resource_group.this.location
-  name                = module.naming.names.database_account.name_unique
-  resource_group_name = azurerm_resource_group.this.name
+  location  = azapi_resource.resource_group.location
+  name      = module.naming.names.database_account.name_unique
+  parent_id = azapi_resource.resource_group.id
   # Azure no longer permits enabling Analytical Storage during account creation.
   analytical_storage_enabled = false
   automatic_failover_enabled = true
@@ -232,8 +224,8 @@ module "ai_foundry" {
   source = "../../"
 
   base_name                  = local.base_name
-  location                   = azurerm_resource_group.this.location
-  resource_group_resource_id = azurerm_resource_group.this.id
+  location                   = azapi_resource.resource_group.location
+  resource_group_resource_id = azapi_resource.resource_group.id
   ai_foundry = {
     create_ai_agent_service = true
     name                    = module.naming.names.cognitive_services_account.name_unique
@@ -283,7 +275,7 @@ module "ai_foundry" {
       diagnostic_settings = {
         to_law = {
           name                           = "diag-to-law"
-          workspace_resource_id          = azurerm_log_analytics_workspace.this.id
+          workspace_resource_id          = azapi_resource.workspace.id
           log_analytics_destination_type = "Dedicated"
           log_groups                     = ["allLogs"]
           metric_categories              = ["AllMetrics"]
@@ -300,7 +292,7 @@ module "ai_foundry" {
       diagnostic_settings = {
         to_law = {
           name                           = "diag-to-law"
-          workspace_resource_id          = azurerm_log_analytics_workspace.this.id
+          workspace_resource_id          = azapi_resource.workspace.id
           log_analytics_destination_type = "Dedicated"
           log_groups                     = ["allLogs"]
           metric_categories              = ["AllMetrics"]
@@ -314,7 +306,7 @@ module "ai_foundry" {
       diagnostic_settings_storage_account = {
         to_law = {
           name                  = "diag-to-law"
-          workspace_resource_id = azurerm_log_analytics_workspace.this.id
+          workspace_resource_id = azapi_resource.workspace.id
           metric_categories     = ["AllMetrics"]
         }
       }
@@ -333,11 +325,7 @@ The following requirements are needed by this module:
 
 - <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) (>= 1.9, < 2.0)
 
-- <a name="requirement_azapi"></a> [azapi](#requirement\_azapi) (~> 2.0)
-
-- <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) (~> 4.0)
-
-- <a name="requirement_modtm"></a> [modtm](#requirement\_modtm) (~> 0.3)
+- <a name="requirement_azapi"></a> [azapi](#requirement\_azapi) (~> 2.12)
 
 - <a name="requirement_random"></a> [random](#requirement\_random) (~> 3.5)
 
@@ -346,10 +334,10 @@ The following requirements are needed by this module:
 The following resources are used by this module:
 
 - [azapi_resource.ai_search](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
-- [azurerm_log_analytics_workspace.this](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/log_analytics_workspace) (resource)
-- [azurerm_resource_group.this](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/resource_group) (resource)
+- [azapi_resource.resource_group](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.workspace](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [random_shuffle.locations](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/shuffle) (resource)
-- [azurerm_client_config.current](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/client_config) (data source)
+- [azapi_client_config.current](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/client_config) (data source)
 
 <!-- markdownlint-disable MD013 -->
 ## Required Inputs
@@ -394,33 +382,33 @@ Version:
 
 ### <a name="module_cosmosdb"></a> [cosmosdb](#module\_cosmosdb)
 
-Source: Azure/avm-res-documentdb-databaseaccount/azurerm
+Source: ../../modules/cosmos-db
 
-Version: 0.10.0
+Version:
 
 ### <a name="module_key_vault"></a> [key\_vault](#module\_key\_vault)
 
-Source: Azure/avm-res-keyvault-vault/azurerm
+Source: ../../modules/key-vault
 
-Version: 0.10.2
+Version:
 
 ### <a name="module_naming"></a> [naming](#module\_naming)
 
 Source: Azure/avm-utl-naming/azure
 
-Version: 0.2.0
+Version: 0.3.0
 
 ### <a name="module_regions"></a> [regions](#module\_regions)
 
 Source: Azure/avm-utl-regions/azurerm
 
-Version: 0.13.0
+Version: 0.15.0
 
 ### <a name="module_storage_account"></a> [storage\_account](#module\_storage\_account)
 
 Source: Azure/avm-res-storage-storageaccount/azurerm
 
-Version: 0.6.9
+Version: 0.11.0
 
 <!-- markdownlint-disable-next-line MD041 -->
 ## Data Collection

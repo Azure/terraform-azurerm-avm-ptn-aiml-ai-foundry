@@ -1,4 +1,11 @@
-mock_provider "azapi" {}
+mock_provider "azapi" {
+  mock_data "azapi_client_config" {
+    defaults = {
+      subscription_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000"
+    }
+  }
+}
+
 mock_provider "random" {}
 
 variables {
@@ -51,6 +58,10 @@ run "account_access_and_replicas" {
     )
     error_message = "Private endpoints must honor overrides without creating an empty DNS zone group."
   }
+  providers = {
+    azapi  = azapi
+    random = random
+  }
 }
 
 run "customer_managed_key_and_periodic_backup" {
@@ -74,5 +85,9 @@ run "customer_managed_key_and_periodic_backup" {
       azapi_resource.this.body.properties.backupPolicy.periodicModeProperties.backupRetentionIntervalInHours == 24
     )
     error_message = "Encryption must use the supplied identity and vault, and periodic backups must retain the configured recovery window."
+  }
+  providers = {
+    azapi  = azapi
+    random = random
   }
 }

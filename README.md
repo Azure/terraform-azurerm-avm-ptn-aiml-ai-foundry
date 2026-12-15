@@ -13,6 +13,101 @@ Deploys Azure AI Foundry (account, projects, agent service, connections, RBAC) a
 | **Networking** (private deployments) | <ul><li>Foundry private endpoint</li><li>VNet, subnets, private DNS (example)</li><li>Bastion, jump VM (example)</li></ul> | Foundry PE is module-owned. VNet / DNS / Bastion / VM live in the examples and in your landing zone. Designed to pair with the [AI Landing Zone Accelerator](https://github.com/Azure/terraform-azurerm-avm-ptn-aiml-landing-zone). |
 | **Observability** | <ul><li>Diagnostic settings</li><li>Log Analytics workspace (example)</li></ul> | Workspace lives in the example / landing zone. |
 
+## Upgrading from 0.14.0
+
+This is a **breaking provider and state migration**. Azure control-plane operations
+use `Azure/azapi` `~> 2.12`. The `/azurerm` suffix in older Registry module
+addresses is a namespace, not a provider requirement. The pattern keeps its
+existing AzAPI account, model, project, connection and capability host addresses.
+It uses local Key Vault and Cosmos DB modules because the published Terraform
+resource modules still required AzureRM at the time of migration.
+
+Test on a disposable copy of the deployment first. A new deployment does not
+test an upgrade. Keep resource names, map keys, identity aliases, regions, DNS
+ownership and encryption inputs unchanged during the move.
+
+1. With the previous version initialized, stop concurrent runs, take a protected
+   backend snapshot and inventory `terraform state list`. Record the ARM IDs and
+   assignment UUIDs of affected resources. Treat state and saved plans as sensitive.
+2. Switch the module version and run `terraform init -upgrade`. Keep the old
+   provider configuration available for state reads until migration is complete.
+   Declarative moves cover the primary managed accounts, Foundry and Search
+   endpoints (including both previous DNS ownership variants), diagnostics
+   and grants, and project grants. Provider conversion
+   still requires a successful Azure read. If conversion fails, use the import
+   procedure below rather than accepting replacement.
+3. Adopt previously inline DNS groups and remap Storage extensions as applicable.
+   Run `terraform plan -out=upgrade.tfplan` and inspect `terraform show upgrade.tfplan`.
+   Stop on unexpected deletion, replacement, encryption or access changes.
+   Apply only a reviewed plan and run a second plan to confirm no drift before
+   removing any now-unused provider configuration.
+
+AzureRM stored DNS zone groups inside the endpoint. For each **module-managed**
+group, import its actual child ARM ID, not the zone ID. Never import groups owned
+by Azure Policy. Replace `module.foundry` and `primary` with your module and key.
+Inside the pattern the new group addresses are
+`azapi_resource.private_dns_zone_group["foundry"]`,
+`azapi_resource.private_dns_zone_group["search:primary"]` and, under each
+Key Vault or Cosmos DB module, `azapi_resource.private_dns_zone_groups["vault"]`
+or `azapi_resource.private_dns_zone_groups["sql"]`.
+
+```powershell
+terraform import 'module.foundry.azapi_resource.private_dns_zone_group["foundry"]' "$endpointId/privateDnsZoneGroups/$groupName"
+```
+
+Storage 0.11.0 moves the account itself, but extensions may require per-key
+adoption. The following paths are relative to `module.foundry.module.storage_account["primary"]`:
+
+| Previous binding | Destination |
+| --- | --- |
+| `azurerm_private_endpoint.this["blob"]` or `azurerm_private_endpoint.this_unmanaged_dns_zone_groups["blob"]` | `module.private_endpoints["blob"].azapi_resource.this` |
+| Inline managed Storage DNS group | `module.private_endpoints["blob"].azapi_resource.private_dns_zone_group[0]` |
+| `azurerm_monitor_diagnostic_setting.storage_account["logs"]` | `module.diagnostic_setting_storage_account.azapi_resource.this["logs"]` |
+| `azurerm_role_assignment.storage_account["reader"]` | `module.role_assignments.azapi_resource.this["reader"]` |
+
+For an unsupported move, first verify the live ARM ID and your state backup.
+Use `terraform state rm` only on the exact old binding, then `terraform import`
+at the destination **before applying**. For diagnostics use
+`<target-id>/providers/Microsoft.Insights/diagnosticSettings/<name>`, not the
+old compound state ID. For Storage grants import the original UUID into the
+corresponding `module.role_assignments.module.interfaces.random_uuid.role_assignment_name["reader"]`
+as well as importing the role assignment by ARM ID. If adoption fails, stop,
+restore the snapshot and previous configuration together, and investigate.
+
+CMK lookup now uses ARM vault and key metadata reads rather than Key Vault
+data-plane reads. An omitted version resolves to the latest version returned by
+ARM. The encryption identity still needs Key Vault Crypto User. The deployment
+identity must be able to read the vault, key and identity and manage assignments.
+
+## Private endpoints across regions
+
+Place the endpoint in the **VNet's region**. The resource group's metadata
+location does not determine the endpoint region. For a shared hub, set
+`private_endpoint_resource_group_location` to the hub region and supply its
+subnet ID. Use `ai_foundry.private_endpoint` to override the account only:
+
+```hcl
+create_private_endpoints = true
+ai_foundry = {
+  private_endpoint = {
+    name                             = "pe-foundry"
+    network_interface_name           = "nic-foundry"
+    location                         = "westus"
+    resource_group_resource_id       = var.hub_resource_group_id
+    subnet_resource_id               = var.hub_subnet_id
+    unmanaged_dns_zone_group_enabled = true
+  }
+}
+```
+
+Use unmanaged DNS when the platform owns zone groups. Otherwise pass the
+private DNS zone IDs and link the zones to client VNets or provide DNS forwarding.
+For zones created in the same apply, use `private_dns_zone_resource_ids` with
+a known list length. For regional isolation, use separate pattern instances
+and regional subnets. A remote private endpoint provides connectivity, not
+model replication, failover or regional capacity. Changing the NIC name or subnet
+on an existing endpoint may replace it.
+
 ## Production guidance: BYOR vs CYOR
 
 This module supports two ways of providing the dependent data services (Key Vault, Storage Account, Cosmos DB, AI Search):
@@ -163,14 +258,13 @@ creates an identity and attaches it to the account and two projects in one apply
 
 ## Utility dependency upgrades
 
-The regions utility now uses version `0.13.0`. Its region catalog, filtering and
-output definitions are unchanged from `0.12.0`, but it requires a deployment
-location and replaces its old telemetry bindings with an empty, subscription-
+The regions utility now uses version `0.15.0`. It requires a deployment
+location and uses an empty, subscription-
 scoped ARM deployment. With telemetry enabled, the deployment identity needs
 permission to manage subscription deployments in the selected location. The
 module forwards `enable_telemetry` to this dependency.
 
-Fresh examples use `Azure/avm-utl-naming/azure` `0.2.0` with its default modern
+Fresh examples use `Azure/avm-utl-naming/azure` `0.3.0` with its default modern
 renderer and `names` output. This utility is used only by examples, not by the
 reusable Foundry module. Modern names can differ from the previous
 `Azure/naming/azurerm` `0.4.3` or `legacy_mode = true` examples. Reusing an existing
@@ -222,17 +316,16 @@ resource ID. The AVM interfaces utility resolves names at the exact target scope
 Optional fields are `name` (a lowercase UUID), `description`, `condition`,
 `condition_version`, `delegated_managed_identity_resource_id`, and `principal_type`.
 Use `condition_version = "2.0"` with a condition. AzAPI makes no Entra principal
-lookup, so the standard compatibility field `skip_service_principal_aad_check`
-has no effect; supply `principal_type = "ServicePrincipal"` explicitly when required.
+lookup. On account and Search grants `skip_service_principal_aad_check = true`
+defaults an omitted principal type to `ServicePrincipal`. An explicit type wins.
 The utility generates a persistent random UUID when `name` is omitted. Keep map
 keys stable, even when principal IDs are not known until apply. To change a role or
 principal after creation, replace the map entry using a new key.
 
-The existing `ai_foundry.role_assignments` interface and its resource addresses
-are unchanged. Do not configure the same scope/principal/role combination through
-both interfaces: Azure rejects duplicate assignments. No state migration is needed
-for this additive capability. Removing a new map entry revokes that assignment on
-the next apply; rollback does not alter legacy or dependent-resource grants.
+The nested `ai_foundry.role_assignments` interface remains independent.
+Its assignments move to `azapi_resource.foundry_role_assignments` with the same
+keys. Do not configure the same scope/principal/role through both interfaces:
+Azure rejects duplicate assignments. Removing an entry revokes the grant.
 
 The independently consumable `modules/ai-foundry-project` submodule also accepts
 `role_assignments` directly and returns a keyed `role_assignments` summary.
@@ -254,10 +347,6 @@ The following requirements are needed by this module:
 
 - <a name="requirement_azapi"></a> [azapi](#requirement\_azapi) (~> 2.12)
 
-- <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) (~> 4.38)
-
-- <a name="requirement_modtm"></a> [modtm](#requirement\_modtm) (~> 0.3)
-
 - <a name="requirement_random"></a> [random](#requirement\_random) (~> 3.7)
 
 - <a name="requirement_time"></a> [time](#requirement\_time) (~> 0.13)
@@ -270,29 +359,29 @@ The following resources are used by this module:
 - [azapi_resource.ai_foundry](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.ai_model_deployment](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.ai_search](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.cmk_key_vault_crypto_user](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.diagnostic_settings](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.foundry_private_endpoint](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.foundry_role_assignments](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.private_dns_zone_group](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.role_assignments](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.search_diagnostic_settings](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.search_private_endpoint](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.search_role_assignments](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.telemetry](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_update_resource.ai_foundry_cmk](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/update_resource) (resource)
-- [azurerm_monitor_diagnostic_setting.this](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/monitor_diagnostic_setting) (resource)
-- [azurerm_monitor_diagnostic_setting.this_aisearch](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/monitor_diagnostic_setting) (resource)
-- [azurerm_private_endpoint.ai_foundry](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/private_endpoint) (resource)
-- [azurerm_private_endpoint.pe_aisearch](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/private_endpoint) (resource)
-- [azurerm_private_endpoint.unmanaged_ai_foundry](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/private_endpoint) (resource)
-- [azurerm_private_endpoint.unmanaged_pe_aisearch](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/private_endpoint) (resource)
-- [azurerm_role_assignment.cmk_key_vault_crypto_user](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) (resource)
-- [azurerm_role_assignment.foundry_role_assignments](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) (resource)
-- [azurerm_role_assignment.this_aisearch](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) (resource)
 - [random_string.resource_token](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/string) (resource)
 - [terraform_data.telemetry](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) (resource)
 - [time_sleep.ai_foundry_wait](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) (resource)
 - [time_sleep.cmk_rbac_wait](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) (resource)
+- [azapi_client_config.current](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/client_config) (data source)
 - [azapi_client_config.telemetry](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/client_config) (data source)
+- [azapi_resource.ai_foundry_account](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/resource) (data source)
 - [azapi_resource.ai_foundry_account_keyed](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/resource) (data source)
-- [azurerm_client_config.current](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/client_config) (data source)
-- [azurerm_key_vault.cmk](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/key_vault) (data source)
-- [azurerm_key_vault_key.cmk](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/key_vault_key) (data source)
-- [azurerm_user_assigned_identity.ai_foundry_account](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/user_assigned_identity) (data source)
-- [azurerm_user_assigned_identity.cmk](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/user_assigned_identity) (data source)
+- [azapi_resource.cmk_identity](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/resource) (data source)
+- [azapi_resource.cmk_key](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/resource) (data source)
+- [azapi_resource.cmk_vault](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/resource) (data source)
+- [azapi_resource_list.diagnostic_categories](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/resource_list) (data source)
 
 <!-- markdownlint-disable MD013 -->
 ## Required Inputs
@@ -334,7 +423,7 @@ Description: Configuration object for the Azure AI Foundry service to be created
   - `scenario` - (Optional) The scenario for the network injection. Default is "agent".
   - `subnetArmId` - The subnet ARM ID for the AI agent service.
   - `useMicrosoftManagedNetwork` - (Optional) Whether to use Microsoft managed network for the injection. Default is false.
-- `private_dns_zone_resource_ids` - (Optional) The resource IDs of the existing private DNS zones for AI Foundry. Required when `create_private_endpoints` is true and `private_endpoint.unmanaged_dns_zone_group_enabled` is false.
+- `private_dns_zone_resource_ids` - Existing private DNS zone IDs for AI Foundry. An empty list leaves DNS to the caller.
 - `sku` - (Optional) The SKU of the AI Foundry service. Default is "S0".
 - `public_network_access_enabled` - (Optional) Override the public network access setting on the Foundry account. When null (default), the value is derived from `create_private_endpoints` (`false` when private endpoints are enabled, `true` otherwise). Set to `true` or `false` to override.
 - `network_acls` - (Optional) Network ACLs applied to the Foundry account. When null (default), the account allows traffic from all networks. Set to restrict traffic when running in production landing zones.
@@ -343,8 +432,10 @@ Description: Configuration object for the Azure AI Foundry service to be created
   - `ip_rules` - (Optional) List of CIDR ranges or IPv4 addresses allowed inbound access.
   - `virtual_network_rules` - (Optional) List of subnet objects allowed inbound access. Each entry requires `subnet_resource_id` and optionally `ignore_missing_vnet_service_endpoint`.
 - `private_endpoint` - (Optional) Override block for the AI Foundry account private endpoint. All fields are optional and fall back to the root-level `private_endpoint_subnet_resource_id`, `resource_group_resource_id`, `location`, and the top-level `private_dns_zone_resource_ids` when null. Used when the Foundry account PE must live in a different resource group, region, subnet, or use unmanaged DNS.
-  - `resource_group_resource_id` - (Optional) Resource ID of the resource group hosting the private endpoint. Defaults to the module's resource group.
-  - `location` - (Optional) Azure region for the private endpoint. Defaults to the module's location.
+  - `name` - (Optional) Endpoint name. Defaults to `pe-<account name>`.
+  - `network_interface_name` - (Optional) Endpoint NIC name. Omit to retain Azure naming.
+  - `resource_group_resource_id` - (Optional) Overrides the root endpoint resource group. Defaults to the module's resource group.
+  - `location` - (Optional) Overrides the root endpoint location. Must match the VNet region, not necessarily the account region.
   - `subnet_resource_id` - (Optional) Subnet resource ID for the private endpoint NIC. Defaults to `private_endpoint_subnet_resource_id`.
   - `private_dns_zone_resource_ids` - (Optional) Override list of private DNS zone resource IDs. Defaults to `ai_foundry.private_dns_zone_resource_ids`.
   - `unmanaged_dns_zone_group_enabled` - (Optional) When true, no `private_dns_zone_group` is created on the private endpoint. Use this when DNS A records are produced by an Azure Policy (DINE/Modify) on the platform DNS zones in a hub subscription. Default false.
@@ -352,7 +443,7 @@ Description: Configuration object for the Azure AI Foundry service to be created
   - `system_assigned` - (Optional) Enable the system-assigned managed identity. Default true.
   - `user_assigned_resource_ids` - (Optional) Set of user-assigned managed identity resource IDs to attach to the account. When the Foundry account also creates an AI Agent service, every user-assigned identity is granted the Cosmos DB and Storage data-plane roles required by the Standard Agent Setup.
 - `user_assigned_identities` - (Optional) Map of stable, readable aliases to user-assigned identity resource IDs. Use this for identities created in the same apply. Keys must be known at plan time; values may be computed. Do not also put these identities in `managed_identities.user_assigned_resource_ids`. Reuse the same alias when sharing an identity with a project.
-- `customer_managed_key` - (Optional) Customer-managed key encryption configuration. Requires a Key Vault with an existing key and a user-assigned managed identity with "Key Vault Crypto User" role on the Key Vault.
+- `customer_managed_key` - (Optional) Requires an existing Key Vault key and user-assigned managed identity. The module grants Key Vault Crypto User to that identity at vault scope.
   - `key_vault_resource_id` - Resource ID of the Key Vault containing the encryption key.
   - `key_name` - Name of the Key Vault key to use for encryption.
   - `key_version` - (Optional) Version of the Key Vault key. If not specified, uses the latest version.
@@ -382,6 +473,15 @@ object({
       useMicrosoftManagedNetwork = optional(bool, false)
     })), null)
     private_dns_zone_resource_ids = optional(list(string), [])
+    private_endpoint = optional(object({
+      name                             = optional(string)
+      network_interface_name           = optional(string)
+      resource_group_resource_id       = optional(string)
+      location                         = optional(string)
+      subnet_resource_id               = optional(string)
+      private_dns_zone_resource_ids    = optional(list(string))
+      unmanaged_dns_zone_group_enabled = optional(bool, false)
+    }), {})
     sku                           = optional(string, "S0")
     public_network_access_enabled = optional(bool, null)
     network_acls = optional(object({
@@ -542,6 +642,8 @@ Description: Configuration object for the Azure AI Search service to be created 
   - `existing_resource_id` - (Optional) The resource ID of an existing AI Search service to use. If provided, the service will not be created and the other inputs will be ignored.
   - `name` - (Optional) The name of the AI Search service. If not provided, a name will be generated.
   - `private_dns_zone_resource_id` - (Optional) The resource ID of the existing private DNS zone for AI Search. If not provided or set to null, no DNS zone group will be created.
+  - `private_dns_zone_resource_ids` - Optional list overriding the single zone ID. Use a list with known length for zones created during this apply.
+  - `private_endpoint_name`, `private_endpoint_network_interface_name` - Optional Search endpoint and NIC names.
   - `diagnostic_settings` - (Optional) A map of diagnostic settings to create. Each entry follows the AVM diagnostic\_settings interface.
   - `sku` - (Optional) The SKU of the AI Search service. Default is "standard".
   - `local_authentication_enabled` - (Optional) Whether local authentication is enabled. Default is true.
@@ -569,9 +671,12 @@ Type:
 
 ```hcl
 map(object({
-    existing_resource_id         = optional(string, null)
-    name                         = optional(string)
-    private_dns_zone_resource_id = optional(string, null)
+    private_endpoint_name                   = optional(string)
+    private_endpoint_network_interface_name = optional(string)
+    private_dns_zone_resource_ids           = optional(list(string))
+    existing_resource_id                    = optional(string, null)
+    name                                    = optional(string)
+    private_dns_zone_resource_id            = optional(string, null)
     diagnostic_settings = optional(map(object({
       name                                     = optional(string, null)
       log_categories                           = optional(set(string), [])
@@ -619,15 +724,17 @@ Description: Configuration object for the Azure Cosmos DB account to be created 
 - `map key` - The key for the map entry. This key should match the AI project key when creating multiple projects and multiple CosmosDB accounts.
   - `existing_resource_id` - (Optional) The resource ID of an existing Cosmos DB account to use. If provided, the account will not be created and the other inputs will be ignored.
   - `private_dns_zone_resource_id` - (Optional) The resource ID of the existing private DNS zone for Cosmos DB. If not provided or set to null, no DNS zone group will be created.
+  - `private_dns_zone_resource_ids` - Optional list overriding the single zone ID. Use a known-length list for computed IDs.
+  - `private_endpoint_name`, `private_endpoint_network_interface_name` - Optional Cosmos DB endpoint and NIC names.
   - `diagnostic_settings` - (Optional) A map of diagnostic settings to create. Each entry follows the AVM diagnostic\_settings interface.
   - `name` - (Optional) The name of the Cosmos DB account. If not provided, a name will be generated.
-  - `secondary_regions` - (Optional) List of secondary regions for geo-replication.
+  - `secondary_regions` - (Optional) Complete list of regions, including the primary with priority zero. Defaults to the deployment region and its paired region when available. Specify regions explicitly when an unpaired region needs redundancy.
     - `location` - The Azure region for the secondary location.
     - `zone_redundant` - (Optional) Whether zone redundancy is enabled for the secondary region. Default is true.
     - `failover_priority` - (Optional) The failover priority for the secondary region. Default is 0.
   - `public_network_access_enabled` - (Optional) Whether public network access is enabled. Default is false.
   - `analytical_storage_enabled` - (Optional) Whether analytical storage is enabled. Default is `false`. Azure no longer permits enabling Analytical Storage during account creation; set this to `true` only on accounts that already had it enabled.
-  - `automatic_failover_enabled` - (Optional) Whether automatic failover is enabled. Default is false.
+  - `automatic_failover_enabled` - (Optional) Whether automatic failover is enabled. Default is true.
   - `local_authentication_disabled` - (Optional) Whether local authentication is disabled. Default is true.
   - `partition_merge_enabled` - (Optional) Whether partition merge is enabled. Default is false.
   - `multiple_write_locations_enabled` - (Optional) Whether multiple write locations are enabled. Default is false.
@@ -673,8 +780,11 @@ Type:
 
 ```hcl
 map(object({
-    existing_resource_id         = optional(string, null)
-    private_dns_zone_resource_id = optional(string, null)
+    private_dns_zone_resource_ids           = optional(list(string))
+    private_endpoint_name                   = optional(string)
+    private_endpoint_network_interface_name = optional(string)
+    existing_resource_id                    = optional(string, null)
+    private_dns_zone_resource_id            = optional(string, null)
     diagnostic_settings = optional(map(object({
       name                                     = optional(string, null)
       log_categories                           = optional(set(string), [])
@@ -817,18 +927,52 @@ Default: `true`
 
 ### <a name="input_ignore_body_changes"></a> [ignore\_body\_changes](#input\_ignore\_body\_changes)
 
-Description: Body-relative paths to ignore for consumer-configured role assignments. Empty lists send all configured properties. Ignored configuration is not sent to Azure until the path is removed; changes take effect after apply.
+Description: Body-relative paths in dot notation. Empty lists send all configured properties. Ignored configuration is not sent to Azure until the path is removed; changes take effect after apply.
 
-- `authorization_role_assignments` - Paths on account role assignments.
+- `authorization_role_assignments` - Account, Search and CMK role assignments.
+- `cognitiveservices_accounts` - Foundry account.
+- `cognitiveservices_accounts_capability_hosts` - Account agent capability host.
+- `cognitiveservices_accounts_deployments` - Model deployments.
+- `insights_diagnostic_settings` - Account and Search diagnostic settings.
+- `network_private_endpoints` - Account and Search private endpoints.
+- `network_private_endpoints_private_dns_zone_groups` - Managed DNS zone groups.
+- `search_search_services` - Search services.
+- `cognitiveservices_accounts_projects.documentdb_database_accounts_sql_role_assignments` - Body-relative paths ignored on Cosmos DB SQL role assignments.
 - `cognitiveservices_accounts_projects.authorization_role_assignments` - Paths passed to project role assignments.
+- `keyvault_vaults` - key-vault child overrides: `authorization_locks`, `authorization_role_assignments`, `insights_diagnostic_settings`, `keyvault_vaults`, `network_private_endpoints`, `network_private_endpoints_private_dns_zone_groups`.
+- `documentdb_database_accounts` - cosmos-db child overrides: `authorization_locks`, `authorization_role_assignments`, `insights_diagnostic_settings`, `documentdb_database_accounts`, `network_private_endpoints`, `network_private_endpoints_private_dns_zone_groups`.
 
 Type:
 
 ```hcl
 object({
-    authorization_role_assignments = optional(list(string), [])
+    authorization_role_assignments                    = optional(list(string), [])
+    cognitiveservices_accounts                        = optional(list(string), [])
+    cognitiveservices_accounts_capability_hosts       = optional(list(string), [])
+    cognitiveservices_accounts_deployments            = optional(list(string), [])
+    insights_diagnostic_settings                      = optional(list(string), [])
+    network_private_endpoints                         = optional(list(string), [])
+    network_private_endpoints_private_dns_zone_groups = optional(list(string), [])
+    search_search_services                            = optional(list(string), [])
+    keyvault_vaults = optional(object({
+      authorization_locks                               = optional(list(string), [])
+      authorization_role_assignments                    = optional(list(string), [])
+      insights_diagnostic_settings                      = optional(list(string), [])
+      keyvault_vaults                                   = optional(list(string), [])
+      network_private_endpoints                         = optional(list(string), [])
+      network_private_endpoints_private_dns_zone_groups = optional(list(string), [])
+    }), {})
+    documentdb_database_accounts = optional(object({
+      authorization_locks                               = optional(list(string), [])
+      authorization_role_assignments                    = optional(list(string), [])
+      insights_diagnostic_settings                      = optional(list(string), [])
+      documentdb_database_accounts                      = optional(list(string), [])
+      network_private_endpoints                         = optional(list(string), [])
+      network_private_endpoints_private_dns_zone_groups = optional(list(string), [])
+    }), {})
     cognitiveservices_accounts_projects = optional(object({
-      authorization_role_assignments = optional(list(string), [])
+      documentdb_database_accounts_sql_role_assignments = optional(list(string), [])
+      authorization_role_assignments                    = optional(list(string), [])
     }), {})
   })
 ```
@@ -843,6 +987,8 @@ Description: Configuration object for the Azure Key Vault to be created for GenA
   - `existing_resource_id` - (Optional) The resource ID of an existing Key Vault to use. If provided, the vault will not be created and the other inputs will be ignored.
   - `name` - (Optional) The name of the Key Vault. If not provided, a name will be generated.
   - `private_dns_zone_resource_id` - (Optional) The resource ID of the existing private DNS zone for Key Vault. If not provided or set to null, no DNS zone group will be created.
+  - `private_dns_zone_resource_ids` - Optional list overriding the single zone ID. Use a known-length list for computed IDs.
+  - `private_endpoint_name`, `private_endpoint_network_interface_name` - Optional Key Vault endpoint and NIC names.
   - `diagnostic_settings` - (Optional) A map of diagnostic settings to create. Each entry follows the AVM diagnostic\_settings interface.
   - `sku` - (Optional) The SKU of the Key Vault. Default is "standard".
   - `tenant_id` - (Optional) The tenant ID for the Key Vault. If not provided, the current tenant will be used.
@@ -867,9 +1013,12 @@ Type:
 
 ```hcl
 map(object({
-    existing_resource_id         = optional(string, null)
-    name                         = optional(string)
-    private_dns_zone_resource_id = optional(string, null)
+    private_dns_zone_resource_ids           = optional(list(string))
+    private_endpoint_name                   = optional(string)
+    private_endpoint_network_interface_name = optional(string)
+    existing_resource_id                    = optional(string, null)
+    name                                    = optional(string)
+    private_dns_zone_resource_id            = optional(string, null)
     diagnostic_settings = optional(map(object({
       name                                     = optional(string, null)
       log_categories                           = optional(set(string), [])
@@ -909,7 +1058,7 @@ Default: `{}`
 
 ### <a name="input_private_endpoint_resource_group_location"></a> [private\_endpoint\_resource\_group\_location](#input\_private\_endpoint\_resource\_group\_location)
 
-Description: (Optional) The resource group location for private endpoints.
+Description: Private endpoint region. Set this to the VNet region if it differs from the service region.
 
 Type: `string`
 
@@ -960,27 +1109,61 @@ Default: `{}`
 
 Description: AzAPI resource types and API versions used by this module.
 
-- `authorization_role_assignments` - Resource type and API version for consumer-configured account role assignments.
+- `authorization_role_assignments` - Account, Search and CMK role assignments.
+- `insights_diagnostic_settings` - Account and Search diagnostic settings.
+- `insights_diagnostic_settings_categories` - Diagnostic category discovery.
+- `network_private_endpoints` - Account and Search private endpoints.
+- `network_private_endpoints_private_dns_zone_groups` - Managed DNS zone groups.
+- `keyvault_vaults_lookup` - CMK vault metadata lookup.
+- `keyvault_vaults_keys` - CMK key version lookup.
+- `managedidentity_user_assigned_identities` - Account and CMK identity lookups.
 - `cognitiveservices_accounts` - Resource type and API version for the AI Foundry account. Defaults to `2025-10-01-preview`; use `2025-07-01-preview` for compatibility with AzAPI provider versions that do not include `2025-10-01-preview`.
 - `cognitiveservices_accounts_capability_hosts` - Resource type and API version for the account-level AI agent capability host. Defaults to `2025-10-01-preview`; use `2025-07-01-preview` for compatibility with AzAPI provider versions that do not include `2025-10-01-preview`.
 - `cognitiveservices_accounts_deployments` - Resource type and API version for AI model deployments. Defaults to `2025-10-01-preview`; use `2025-07-01-preview` for compatibility with AzAPI provider versions that do not include `2025-10-01-preview`.
 - `search_search_services` - Resource type and API version for AI Search services created by this pattern module.
 - `cognitiveservices_accounts_projects` - Resource type overrides passed to the AI Foundry project submodule.
-- `cognitiveservices_accounts_projects.authorization_role_assignments` - Resource type and API version for consumer-configured project role assignments.
+- `cognitiveservices_accounts_projects.documentdb_database_accounts_sql_role_assignments` - Resource type and API version for Cosmos DB SQL role assignments.
+- `cognitiveservices_accounts_projects.authorization_role_assignments` - Resource type and API version for project and dependent-service role assignments.
 - `cognitiveservices_accounts_projects.cognitiveservices_accounts_projects` - Resource type and API version for AI Foundry projects.
 - `cognitiveservices_accounts_projects.cognitiveservices_accounts_projects_capability_hosts` - Resource type and API version for project-level AI agent capability hosts.
 - `cognitiveservices_accounts_projects.cognitiveservices_accounts_projects_connections` - Resource type and API version for project connections.
+- `keyvault_vaults` - key-vault child overrides: `authorization_locks`, `authorization_role_assignments`, `insights_diagnostic_settings`, `keyvault_vaults`, `network_private_endpoints`, `network_private_endpoints_private_dns_zone_groups`.
+- `documentdb_database_accounts` - cosmos-db child overrides: `authorization_locks`, `authorization_role_assignments`, `insights_diagnostic_settings`, `documentdb_database_accounts`, `network_private_endpoints`, `network_private_endpoints_private_dns_zone_groups`.
 
 Type:
 
 ```hcl
 object({
-    authorization_role_assignments              = optional(string, "Microsoft.Authorization/roleAssignments@2022-04-01")
-    cognitiveservices_accounts                  = optional(string, "Microsoft.CognitiveServices/accounts@2025-10-01-preview")
-    cognitiveservices_accounts_capability_hosts = optional(string, "Microsoft.CognitiveServices/accounts/capabilityHosts@2025-10-01-preview")
-    cognitiveservices_accounts_deployments      = optional(string, "Microsoft.CognitiveServices/accounts/deployments@2025-10-01-preview")
-    search_search_services                      = optional(string, "Microsoft.Search/searchServices@2024-06-01-preview")
+    authorization_role_assignments                    = optional(string, "Microsoft.Authorization/roleAssignments@2022-04-01")
+    cognitiveservices_accounts                        = optional(string, "Microsoft.CognitiveServices/accounts@2025-10-01-preview")
+    cognitiveservices_accounts_capability_hosts       = optional(string, "Microsoft.CognitiveServices/accounts/capabilityHosts@2025-10-01-preview")
+    cognitiveservices_accounts_deployments            = optional(string, "Microsoft.CognitiveServices/accounts/deployments@2025-10-01-preview")
+    search_search_services                            = optional(string, "Microsoft.Search/searchServices@2024-06-01-preview")
+    insights_diagnostic_settings                      = optional(string, "Microsoft.Insights/diagnosticSettings@2021-05-01-preview")
+    insights_diagnostic_settings_categories           = optional(string, "Microsoft.Insights/diagnosticSettingsCategories@2021-05-01-preview")
+    network_private_endpoints                         = optional(string, "Microsoft.Network/privateEndpoints@2024-05-01")
+    network_private_endpoints_private_dns_zone_groups = optional(string, "Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-05-01")
+    keyvault_vaults_lookup                            = optional(string, "Microsoft.KeyVault/vaults@2023-07-01")
+    keyvault_vaults_keys                              = optional(string, "Microsoft.KeyVault/vaults/keys@2023-07-01")
+    managedidentity_user_assigned_identities          = optional(string, "Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31")
+    keyvault_vaults = optional(object({
+      authorization_locks                               = optional(string)
+      authorization_role_assignments                    = optional(string)
+      insights_diagnostic_settings                      = optional(string)
+      keyvault_vaults                                   = optional(string)
+      network_private_endpoints                         = optional(string)
+      network_private_endpoints_private_dns_zone_groups = optional(string)
+    }), {})
+    documentdb_database_accounts = optional(object({
+      authorization_locks                               = optional(string)
+      authorization_role_assignments                    = optional(string)
+      insights_diagnostic_settings                      = optional(string)
+      documentdb_database_accounts                      = optional(string)
+      network_private_endpoints                         = optional(string)
+      network_private_endpoints_private_dns_zone_groups = optional(string)
+    }), {})
     cognitiveservices_accounts_projects = optional(object({
+      documentdb_database_accounts_sql_role_assignments    = optional(string)
       authorization_role_assignments                       = optional(string)
       cognitiveservices_accounts_projects                  = optional(string)
       cognitiveservices_accounts_projects_capability_hosts = optional(string)
@@ -1019,7 +1202,7 @@ Description: A map of role assignments to create on the AI Foundry account. The 
 - `role_definition_id_or_name` - The ID or name of the role definition to assign to the principal.
 - `principal_id` - The ID of the principal to assign the role to.
 - `description` - (Optional) The description of the role assignment.
-- `skip_service_principal_aad_check` - (Optional) If set to true, skips the Azure Active Directory check for the service principal in the tenant. Defaults to false.
+- `skip_service_principal_aad_check` - (Optional) When true, defaults an omitted `principal_type` to `ServicePrincipal`. AzAPI does not query Entra ID.
 - `condition` - (Optional) The condition which will be used to scope the role assignment.
 - `condition_version` - (Optional) The version of the condition syntax. Leave as `null` if you are not using a condition, if you are then valid values are '2.0'.
 - `delegated_managed_identity_resource_id` - (Optional) The delegated Azure Resource Id which contains a Managed Identity. Changing this forces a new resource to be created. This field is only used in cross-tenant scenario.
@@ -1059,6 +1242,8 @@ Description: Configuration object for the Azure Storage Account to be created fo
   - `endpoints` - (Optional) Map of endpoint configurations to enable. Default includes blob endpoint.
     - `type` - The type of endpoint (e.g., "blob", "file", "queue", "table").
     - `private_dns_zone_resource_id` - (Optional) The resource ID of the existing private DNS zone for the endpoint. If not provided or set to null, no DNS zone group will be created.
+    - `private_dns_zone_resource_ids` - Optional list overriding the single zone ID. Use a known-length list for computed IDs.
+    - `private_endpoint_name`, `private_endpoint_network_interface_name` - Optional Storage endpoint and NIC names.
   - `access_tier` - (Optional) The access tier for the storage account. Default is "Hot".
   - `shared_access_key_enabled` - (Optional) Whether shared access keys are enabled. Default is false.
   - `public_network_access_enabled` - (Optional) Overrides public network access on the Storage Account. Default is null, in which case the value is derived from `create_private_endpoints` (disabled when private endpoints are created, enabled otherwise).
@@ -1103,8 +1288,11 @@ map(object({
     account_tier             = optional(string, "Standard")
     account_replication_type = optional(string, "ZRS")
     endpoints = optional(map(object({
-      type                         = string
-      private_dns_zone_resource_id = optional(string, null)
+      private_dns_zone_resource_ids           = optional(list(string))
+      private_endpoint_name                   = optional(string)
+      private_endpoint_network_interface_name = optional(string)
+      type                                    = string
+      private_dns_zone_resource_id            = optional(string, null)
       })), {
       blob = {
         type = "blob"
@@ -1286,31 +1474,43 @@ Version:
 
 Source: Azure/avm-utl-interfaces/azure
 
-Version: 0.9.0
+Version: 0.10.1
 
 ### <a name="module_avm_utl_regions"></a> [avm\_utl\_regions](#module\_avm\_utl\_regions)
 
 Source: Azure/avm-utl-regions/azurerm
 
-Version: 0.13.0
+Version: 0.15.0
 
 ### <a name="module_cosmosdb"></a> [cosmosdb](#module\_cosmosdb)
 
-Source: Azure/avm-res-documentdb-databaseaccount/azurerm
+Source: ./modules/cosmos-db
 
-Version: 0.11.0
+Version:
 
 ### <a name="module_key_vault"></a> [key\_vault](#module\_key\_vault)
 
-Source: Azure/avm-res-keyvault-vault/azurerm
+Source: ./modules/key-vault
 
-Version: 0.10.2
+Version:
+
+### <a name="module_legacy_account_roles"></a> [legacy\_account\_roles](#module\_legacy\_account\_roles)
+
+Source: Azure/avm-utl-interfaces/azure
+
+Version: 0.10.1
+
+### <a name="module_search_roles"></a> [search\_roles](#module\_search\_roles)
+
+Source: Azure/avm-utl-interfaces/azure
+
+Version: 0.10.1
 
 ### <a name="module_storage_account"></a> [storage\_account](#module\_storage\_account)
 
 Source: Azure/avm-res-storage-storageaccount/azurerm
 
-Version: 0.6.9
+Version: 0.11.0
 
 <!-- markdownlint-disable-next-line MD041 -->
 ## Data Collection

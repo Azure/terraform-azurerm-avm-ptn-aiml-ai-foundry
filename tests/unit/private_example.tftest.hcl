@@ -19,10 +19,6 @@ run "plan_private_endpoints_before_dns_ids_are_known" {
     source = "./examples/private"
   }
 
-  override_module {
-    target = module.virtual_machine
-  }
-
   assert {
     condition     = alltrue([for key in ["search", "cosmosdb", "keyvault", "storage_blob"] : contains(keys(azapi_resource.zone_link), key)])
     error_message = "The private example must link the supporting service zones in the same plan as the endpoints."

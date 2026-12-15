@@ -77,9 +77,9 @@ run "telemetry_omits_tags_without_disabling_project_tags" {
     error_message = "The telemetry-only tag exemption must not change the project's consumer tags."
   }
   providers = {
-    azapi   = azapi
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }
 
@@ -161,9 +161,9 @@ run "standalone_project_assignments" {
     error_message = "The project assignment summary must reflect deployed assignment properties."
   }
   providers = {
-    azapi   = azapi
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }
 
@@ -182,9 +182,9 @@ run "empty_defaults_preserve_project_behavior" {
     error_message = "Omitting role assignments must create no grants and preserve identity and connection defaults."
   }
   providers = {
-    azapi   = azapi
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }
 
@@ -202,9 +202,9 @@ run "reject_invalid_delegated_identity" {
   }
   expect_failures = [var.role_assignments]
   providers = {
-    azapi   = azapi
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }
 
@@ -247,8 +247,8 @@ run "forwards_azapi_controls" {
     error_message = "Consumer role assignments must honor AzAPI type, retry, timeout and response-export controls; write-only ignore_body_changes must not persist in state."
   }
   providers = {
-    azapi   = azapi
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }
