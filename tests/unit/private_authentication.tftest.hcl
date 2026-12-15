@@ -83,11 +83,17 @@ run "sql_account_without_databases_disables_local_authentication" {
   }
 }
 
-run "local_auth_wrapper" {
+run "standalone_cosmosdb_disables_local_authentication" {
   command = apply
 
   module {
-    source = "./tests/fixtures/private_authentication"
+    source = "./modules/cosmos-db"
+  }
+
+  variables {
+    name                          = "test-cosmos"
+    parent_id                     = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test"
+    local_authentication_disabled = true
   }
 
   providers = {

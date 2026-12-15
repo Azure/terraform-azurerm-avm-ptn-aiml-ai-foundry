@@ -1186,7 +1186,7 @@ Type:
 
 ```hcl
 object({
-    error_message_regex  = optional(list(string), ["IfMatchPreconditionFailed", "RequestConflict", "CannotDeleteResource", "provisioning state is not terminal", "nested resources exist"])
+    error_message_regex  = optional(list(string), ["IfMatchPreconditionFailed", "RequestConflict", "CannotDeleteResource", "provisioning state is not terminal", "nested resources exist", "http2: client connection lost"])
     interval_seconds     = optional(number)
     max_interval_seconds = optional(number)
   })

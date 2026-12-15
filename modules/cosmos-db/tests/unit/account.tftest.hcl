@@ -42,6 +42,8 @@ run "account_access_and_replicas" {
       azapi_resource.this.body.properties.disableKeyBasedMetadataWriteAccess &&
       azapi_resource.this.body.properties.publicNetworkAccess == "Disabled" &&
       azapi_resource.this.body.properties.isVirtualNetworkFilterEnabled &&
+      azapi_resource.this.body.properties.locations[0].locationName == "Australia East" &&
+      azapi_resource.this.body.properties.locations[1].locationName == "Australia Southeast" &&
       azapi_resource.this.body.properties.locations[1].failoverPriority == 1 &&
       !azapi_resource.this.body.properties.locations[1].isZoneRedundant
     )
@@ -66,6 +68,11 @@ run "account_access_and_replicas" {
 
 run "customer_managed_key_and_periodic_backup" {
   command = apply
+
+  assert {
+    condition     = one(azapi_resource.this.body.properties.locations).locationName == "Australia East"
+    error_message = "The default replica must use the display name returned by Cosmos DB on refresh."
+  }
 
   variables {
     backup = { type = "Periodic", retention_in_hours = 24 }

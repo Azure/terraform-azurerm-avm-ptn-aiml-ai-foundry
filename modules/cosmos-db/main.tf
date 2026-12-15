@@ -1,3 +1,11 @@
+module "regions" {
+  source  = "Azure/avm-utl-regions/azurerm"
+  version = "0.15.0"
+
+  location         = var.location
+  enable_telemetry = var.enable_telemetry
+}
+
 resource "azapi_resource" "this" {
   location  = var.location
   name      = var.name
@@ -48,12 +56,8 @@ resource "azapi_resource" "this" {
         exposedHeaders  = join(",", rule.exposed_headers)
         maxAgeInSeconds = rule.max_age_in_seconds
       }]
-      locations = length(var.geo_locations) == 0 ? [{
-        locationName     = var.location
-        failoverPriority = 0
-        isZoneRedundant  = true
-        }] : [for region in var.geo_locations : {
-        locationName     = region.location
+      locations = [for region in local.replicas : {
+        locationName     = lookup(local.region_display_names, lower(region.location), region.location)
         failoverPriority = region.failover_priority
         isZoneRedundant  = region.zone_redundant
       }]
