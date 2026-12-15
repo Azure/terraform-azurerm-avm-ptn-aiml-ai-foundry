@@ -8,11 +8,6 @@ terraform {
       version = "~> 2.12"
     }
     # tflint-ignore: terraform_unused_required_providers
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 4.38"
-    }
-    # tflint-ignore: terraform_unused_required_providers
     time = {
       source  = "hashicorp/time"
       version = "~> 0.13"

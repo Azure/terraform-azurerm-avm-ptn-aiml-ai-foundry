@@ -6,15 +6,6 @@ terraform {
       source  = "Azure/azapi"
       version = "~> 2.12"
     }
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 4.38"
-    }
-    # tflint-ignore: terraform_unused_required_providers
-    modtm = {
-      source  = "Azure/modtm"
-      version = "~> 0.3"
-    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.7"
@@ -24,24 +15,13 @@ terraform {
 
 provider "azapi" {}
 
-provider "azurerm" {
-  features {
-    resource_group {
-      prevent_deletion_if_contains_resources = false
-    }
-    cognitive_account {
-      purge_soft_delete_on_destroy = true
-    }
-  }
-}
-
 locals {
   base_name = "identity"
 }
 
 module "regions" {
   source  = "Azure/avm-utl-regions/azurerm"
-  version = "0.13.0"
+  version = "0.15.0"
 
   location               = var.location
   enable_telemetry       = var.enable_telemetry
@@ -56,7 +36,7 @@ resource "random_shuffle" "locations" {
 
 module "naming" {
   source  = "Azure/avm-utl-naming/azure"
-  version = "0.2.0"
+  version = "0.3.0"
 
   suffix        = [local.base_name]
   unique-length = 5
@@ -73,14 +53,13 @@ resource "azapi_resource" "resource_group" {
   response_export_values = []
 }
 
-module "user_assigned_identity" {
-  source  = "Azure/avm-res-managedidentity-userassignedidentity/azurerm"
-  version = "0.5.3"
-
-  location            = azapi_resource.resource_group.location
-  name                = "uami-${module.naming.names.resource_group.name_unique}"
-  resource_group_name = azapi_resource.resource_group.name
-  enable_telemetry    = var.enable_telemetry
+resource "azapi_resource" "identity" {
+  location               = azapi_resource.resource_group.location
+  name                   = "uami-${module.naming.names.resource_group.name_unique}"
+  parent_id              = azapi_resource.resource_group.id
+  type                   = "Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31"
+  body                   = {}
+  response_export_values = []
 }
 
 module "ai_foundry" {
@@ -95,7 +74,7 @@ module "ai_foundry" {
     managed_identities = {
       system_assigned = true
     }
-    user_assigned_identities = { application = module.user_assigned_identity.resource_id }
+    user_assigned_identities = { application = azapi_resource.identity.id }
   }
   ai_projects = {
     project_uami_only = {
@@ -106,7 +85,7 @@ module "ai_foundry" {
       managed_identities = {
         system_assigned = false
       }
-      user_assigned_identities = { application = module.user_assigned_identity.resource_id }
+      user_assigned_identities = { application = azapi_resource.identity.id }
     }
     project_both = {
       name                       = "project-both-identities"
@@ -116,7 +95,7 @@ module "ai_foundry" {
       managed_identities = {
         system_assigned = true
       }
-      user_assigned_identities = { application = module.user_assigned_identity.resource_id }
+      user_assigned_identities = { application = azapi_resource.identity.id }
     }
   }
   create_byor              = false

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Azure/azure-verified-modules-tools/main/src/Avm.Authoring/Resources/Schemas/v1/avm-module-metadata.schema.json",
+  "moduleDisplayName": "Foundry Cosmos DB account",
+  "moduleDescription": "Deploys an Azure Cosmos DB for NoSQL account with optional private connectivity, regional replicas and diagnostic settings for Azure AI Foundry.",
+  "canonicalType": "ai-ml/ai-foundry/cosmos-db",
+  "telemetryIdPrefix": "46d3xtrf.ptn.2ea32af"
+}

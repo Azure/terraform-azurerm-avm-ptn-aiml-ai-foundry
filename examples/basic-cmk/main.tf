@@ -2,42 +2,20 @@ terraform {
   required_version = ">= 1.9, < 2.0"
 
   required_providers {
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 4.0"
-    }
-    # tflint-ignore: terraform_unused_required_providers
-    modtm = {
-      source  = "Azure/modtm"
-      version = "~> 0.3"
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.12"
     }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.5"
     }
-    time = {
-      source  = "hashicorp/time"
-      version = "~> 0.12"
-    }
   }
 }
 
-provider "azurerm" {
-  features {
-    resource_group {
-      prevent_deletion_if_contains_resources = false
-    }
-    cognitive_account {
-      purge_soft_delete_on_destroy = true
-    }
-    key_vault {
-      purge_soft_delete_on_destroy    = true
-      recover_soft_deleted_key_vaults = true
-    }
-  }
-}
+provider "azapi" {}
 
-data "azurerm_client_config" "current" {}
+data "azapi_client_config" "current" {}
 
 locals {
   base_name = "basiccmk"
@@ -45,7 +23,7 @@ locals {
 
 module "regions" {
   source  = "Azure/avm-utl-regions/azurerm"
-  version = "0.13.0"
+  version = "0.15.0"
 
   location               = var.location
   enable_telemetry       = var.enable_telemetry
@@ -60,66 +38,70 @@ resource "random_shuffle" "locations" {
 
 module "naming" {
   source  = "Azure/avm-utl-naming/azure"
-  version = "0.2.0"
+  version = "0.3.0"
 
   suffix        = [local.base_name]
   unique-length = 5
 }
 
-resource "azurerm_resource_group" "this" {
-  location = random_shuffle.locations.result[0]
-  name     = module.naming.names.resource_group.name_unique
+resource "azapi_resource" "resource_group" {
+  location               = random_shuffle.locations.result[0]
+  name                   = module.naming.names.resource_group.name_unique
+  parent_id              = data.azapi_client_config.current.subscription_resource_id
+  type                   = "Microsoft.Resources/resourceGroups@2025-04-01"
+  body                   = {}
+  response_export_values = []
 }
 
 # User-Assigned Managed Identity for CMK
-resource "azurerm_user_assigned_identity" "cmk" {
-  location            = azurerm_resource_group.this.location
-  name                = module.naming.names.user_assigned_identity.name_unique
-  resource_group_name = azurerm_resource_group.this.name
+resource "azapi_resource" "cmk_identity" {
+  location               = azapi_resource.resource_group.location
+  name                   = module.naming.names.user_assigned_identity.name_unique
+  parent_id              = azapi_resource.resource_group.id
+  type                   = "Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31"
+  body                   = {}
+  response_export_values = []
 }
 
-# Key Vault for CMK
-resource "azurerm_key_vault" "this" {
-  location                   = azurerm_resource_group.this.location
-  name                       = module.naming.names.key_vault_vault.name_unique
-  resource_group_name        = azurerm_resource_group.this.name
-  sku_name                   = "standard"
-  tenant_id                  = data.azurerm_client_config.current.tenant_id
-  enable_rbac_authorization  = true
-  purge_protection_enabled   = true
-  soft_delete_retention_days = 7
+resource "azapi_resource" "cmk_vault" {
+  location  = azapi_resource.resource_group.location
+  name      = module.naming.names.key_vault_vault.name_unique
+  parent_id = azapi_resource.resource_group.id
+  type      = "Microsoft.KeyVault/vaults@2024-11-01"
+  body = {
+    properties = {
+      tenantId                  = data.azapi_client_config.current.tenant_id
+      sku                       = { family = "A", name = "standard" }
+      enableRbacAuthorization   = true
+      enablePurgeProtection     = true
+      softDeleteRetentionInDays = 7
+      publicNetworkAccess       = "Disabled"
+      networkAcls               = { defaultAction = "Deny", bypass = "AzureServices" }
+    }
+  }
+  response_export_values = []
 }
 
-# Grant current user Key Vault Administrator role
-resource "azurerm_role_assignment" "kv_admin_current_user" {
-  principal_id         = data.azurerm_client_config.current.object_id
-  scope                = azurerm_key_vault.this.id
-  role_definition_name = "Key Vault Administrator"
-}
-
-# Wait for RBAC propagation
-resource "time_sleep" "rbac_wait" {
-  create_duration = "60s"
-
-  depends_on = [azurerm_role_assignment.kv_admin_current_user]
-}
-
-# Key Vault Key for encryption
-resource "azurerm_key_vault_key" "cmk" {
-  key_opts = [
-    "decrypt",
-    "encrypt",
-    "sign",
-    "unwrapKey",
-    "verify",
-    "wrapKey",
-  ]
-  key_type     = "RSA"
-  key_vault_id = azurerm_key_vault.this.id
-  name         = "cmk-key"
-  key_size     = 2048
-
-  depends_on = [time_sleep.rbac_wait]
+# The dedicated vault owns key cleanup. ARM does not support individual key DELETE.
+resource "azapi_resource_action" "cmk" {
+  method      = "PUT"
+  resource_id = "${azapi_resource.cmk_vault.id}/keys/cmk-key"
+  type        = "Microsoft.KeyVault/vaults/keys@2024-11-01"
+  body = {
+    properties = {
+      keyOps  = ["decrypt", "encrypt", "sign", "unwrapKey", "verify", "wrapKey"]
+      kty     = "RSA"
+      keySize = 2048
+      rotationPolicy = {
+        attributes = { expiryTime = "P90D" }
+        lifetimeActions = [
+          { action = { type = "rotate" }, trigger = { timeBeforeExpiry = "P30D" } },
+          { action = { type = "notify" }, trigger = { timeBeforeExpiry = "P29D" } }
+        ]
+      }
+    }
+  }
+  response_export_values = ["properties.keyUriWithVersion"]
 }
 
 # AI Foundry module with CMK encryption
@@ -127,16 +109,16 @@ module "ai_foundry" {
   source = "../../"
 
   base_name                  = local.base_name
-  location                   = azurerm_resource_group.this.location
-  resource_group_resource_id = azurerm_resource_group.this.id
+  location                   = azapi_resource.resource_group.location
+  resource_group_resource_id = azapi_resource.resource_group.id
   ai_foundry = {
     name                    = module.naming.names.cognitive_services_account.name_unique
     create_ai_agent_service = false
     customer_managed_key = {
-      key_vault_resource_id              = azurerm_key_vault.this.id
-      key_name                           = azurerm_key_vault_key.cmk.name
+      key_vault_resource_id              = azapi_resource.cmk_vault.id
+      key_name                           = basename(azapi_resource_action.cmk.resource_id)
       key_version                        = null # Use latest version
-      user_assigned_identity_resource_id = azurerm_user_assigned_identity.cmk.id
+      user_assigned_identity_resource_id = azapi_resource.cmk_identity.id
     }
   }
   ai_model_deployments = {
@@ -166,6 +148,6 @@ module "ai_foundry" {
   enable_telemetry         = var.enable_telemetry
 
   depends_on = [
-    azurerm_key_vault_key.cmk
+    azapi_resource_action.cmk
   ]
 }

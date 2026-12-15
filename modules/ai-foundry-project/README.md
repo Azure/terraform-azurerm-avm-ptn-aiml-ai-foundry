@@ -68,8 +68,6 @@ The following requirements are needed by this module:
 
 - <a name="requirement_azapi"></a> [azapi](#requirement\_azapi) (~> 2.12)
 
-- <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) (~> 4.0)
-
 - <a name="requirement_time"></a> [time](#requirement\_time) (~> 0.9)
 
 ## Resources
@@ -78,18 +76,18 @@ The following resources are used by this module:
 
 - [azapi_resource.ai_agent_capability_host](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.ai_foundry_project](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.ai_search_role_assignments](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.connection_cosmos](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.connection_search](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.connection_storage](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.cosmosdb_role_assignments](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.enterprise_memory_db_account_umi](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.enterprise_memory_db_project_smi](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.role_assignments](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.storage_blob_data_owner_account_umi](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.storage_blob_data_owner_project_smi](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
+- [azapi_resource.storage_role_assignments](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
 - [azapi_resource.telemetry](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
-- [azurerm_cosmosdb_sql_role_assignment.enterprise_memory_db_account_umi](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/cosmosdb_sql_role_assignment) (resource)
-- [azurerm_cosmosdb_sql_role_assignment.enterprise_memory_db_project_smi](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/cosmosdb_sql_role_assignment) (resource)
-- [azurerm_role_assignment.ai_search_role_assignments](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) (resource)
-- [azurerm_role_assignment.cosmosdb_role_assignments](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) (resource)
-- [azurerm_role_assignment.storage_blob_data_owner_account_umi](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) (resource)
-- [azurerm_role_assignment.storage_blob_data_owner_project_smi](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) (resource)
-- [azurerm_role_assignment.storage_role_assignments](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) (resource)
 - [terraform_data.telemetry](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) (resource)
 - [time_sleep.wait_project_identities](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) (resource)
 - [time_sleep.wait_rbac_before_capability_host](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) (resource)
@@ -216,15 +214,17 @@ Default: `true`
 
 ### <a name="input_ignore_body_changes"></a> [ignore\_body\_changes](#input\_ignore\_body\_changes)
 
-Description: Body-relative paths to ignore for consumer-configured project role assignments.
+Description: Body-relative paths to ignore for project and dependent-service role assignments.
 
+- `documentdb_database_accounts_sql_role_assignments` - Body-relative paths ignored on Cosmos DB SQL role assignments.
 - `authorization_role_assignments` - Paths on project role assignments. Empty lists send all configured properties. Ignored configuration is not sent to Azure until the path is removed; changes take effect after apply.
 
 Type:
 
 ```hcl
 object({
-    authorization_role_assignments = optional(list(string), [])
+    documentdb_database_accounts_sql_role_assignments = optional(list(string), [])
+    authorization_role_assignments                    = optional(list(string), [])
   })
 ```
 
@@ -258,7 +258,8 @@ Default:
 
 Description: AzAPI resource types and API versions used by the AI Foundry project submodule.
 
-- `authorization_role_assignments` - Resource type and API version for consumer-configured project role assignments.
+- `documentdb_database_accounts_sql_role_assignments` - Resource type and API version for Cosmos DB SQL role assignments.
+- `authorization_role_assignments` - Resource type and API version for project and dependent-service role assignments.
 - `cognitiveservices_accounts_projects` - Resource type and API version for AI Foundry projects.
 - `cognitiveservices_accounts_projects_capability_hosts` - Resource type and API version for project-level AI agent capability hosts.
 - `cognitiveservices_accounts_projects_connections` - Resource type and API version for project connections.
@@ -267,6 +268,7 @@ Type:
 
 ```hcl
 object({
+    documentdb_database_accounts_sql_role_assignments    = optional(string, "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15")
     authorization_role_assignments                       = optional(string, "Microsoft.Authorization/roleAssignments@2022-04-01")
     cognitiveservices_accounts_projects                  = optional(string, "Microsoft.CognitiveServices/accounts/projects@2025-04-01-preview")
     cognitiveservices_accounts_projects_capability_hosts = optional(string, "Microsoft.CognitiveServices/accounts/projects/capabilityHosts@2025-04-01-preview")
@@ -432,7 +434,7 @@ The following Modules are called:
 
 Source: Azure/avm-utl-interfaces/azure
 
-Version: 0.9.0
+Version: 0.10.1
 
 <!-- markdownlint-disable-next-line MD041 -->
 ## Data Collection

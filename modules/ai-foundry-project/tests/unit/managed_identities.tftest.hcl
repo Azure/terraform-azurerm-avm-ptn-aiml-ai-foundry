@@ -15,7 +15,6 @@ mock_provider "azapi" {
   }
 }
 
-mock_provider "azurerm" {}
 
 mock_provider "random" {}
 
@@ -52,10 +51,9 @@ run "attaches_user_assigned_identity_without_removing_system_identity" {
     error_message = "Mixed-identity projects must return the attached resource ID set without depending on a computed response export."
   }
   providers = {
-    azapi   = azapi
-    azurerm = azurerm
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }
 
@@ -82,10 +80,9 @@ run "preserves_system_identity_when_managed_identities_are_omitted" {
     error_message = "The default project must exactly preserve the released identity body and export selection, with an empty plan-known UAMI ID set."
   }
   providers = {
-    azapi   = azapi
-    azurerm = azurerm
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }
 
@@ -122,18 +119,17 @@ run "supports_user_assigned_identity_without_system_identity" {
   assert {
     condition = alltrue([
       for assignment in merge(
-        azurerm_role_assignment.ai_search_role_assignments,
-        azurerm_role_assignment.cosmosdb_role_assignments,
-        azurerm_role_assignment.storage_role_assignments
-      ) : assignment.principal_id == "00000000-0000-0000-0000-000000000002"
-    ]) && length(azurerm_role_assignment.ai_search_role_assignments) == 2
+        azapi_resource.ai_search_role_assignments,
+        azapi_resource.cosmosdb_role_assignments,
+        azapi_resource.storage_role_assignments
+      ) : assignment.body.properties.principalId == "00000000-0000-0000-0000-000000000002"
+    ]) && length(azapi_resource.ai_search_role_assignments) == 2
     error_message = "UAMI-only connections must grant the connection roles to the user-assigned principal."
   }
   providers = {
-    azapi   = azapi
-    azurerm = azurerm
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }
 
@@ -156,9 +152,8 @@ run "rejects_connections_without_any_identity" {
 
   expect_failures = [var.create_project_connections]
   providers = {
-    azapi   = azapi
-    azurerm = azurerm
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
+    time   = time
   }
 }

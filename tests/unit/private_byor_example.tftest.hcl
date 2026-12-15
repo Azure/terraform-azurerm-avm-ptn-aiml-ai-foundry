@@ -9,42 +9,69 @@ mock_provider "azapi" {
   }
 }
 
-mock_provider "azurerm" {
-  mock_data "azurerm_client_config" {
-    defaults = {
-      subscription_id = "00000000-0000-0000-0000-000000000001"
-      tenant_id       = "00000000-0000-0000-0000-000000000003"
-      object_id       = "00000000-0000-0000-0000-000000000002"
-    }
-  }
-  mock_resource "azurerm_resource_group" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression"
-    }
-  }
-  mock_resource "azurerm_virtual_network" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/virtualNetworks/regression"
-    }
-  }
-  mock_resource "azurerm_subnet" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/virtualNetworks/regression/subnets/regression"
-    }
-  }
-  mock_resource "azurerm_private_dns_zone" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/privateDnsZones/regression"
-    }
-  }
-  mock_resource "azurerm_log_analytics_workspace" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.OperationalInsights/workspaces/regression"
-    }
+override_resource {
+  target = azapi_resource.resource_group
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression"
   }
 }
 
-mock_provider "modtm" {}
+override_resource {
+  target = azapi_resource.vnet
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/virtualNetworks/test"
+  }
+}
+
+override_resource {
+  target = azapi_resource.pe_aisearch
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/privateEndpoints/search"
+  }
+}
+
+override_resource {
+  target = azapi_resource.cosmosdb
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/privateEndpoints/cosmos"
+  }
+}
+
+override_resource {
+  target = module.ai_foundry.azapi_resource.foundry_private_endpoint
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/privateEndpoints/foundry"
+  }
+}
+
+override_resource {
+  target = azapi_resource.private_endpoints
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/virtualNetworks/test/subnets/pe"
+  }
+}
+
+override_resource {
+  target = azapi_resource.agent_services
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/virtualNetworks/test/subnets/agents"
+  }
+}
+
+override_resource {
+  target = azapi_resource.zone
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.Network/privateDnsZones/regression"
+  }
+}
+
+override_resource {
+  target = azapi_resource.workspace
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/regression/providers/Microsoft.OperationalInsights/workspaces/regression"
+  }
+}
+
 mock_provider "random" {}
 mock_provider "time" {}
 mock_provider "tls" {}
@@ -82,11 +109,6 @@ override_module {
       cognitive_services_account     = { name_unique = "foundry-regression" }
     }
   }
-}
-
-override_module {
-  target  = module.bastion_host
-  outputs = {}
 }
 
 override_module {
@@ -188,12 +210,12 @@ run "injected_byor_example_requires_both_hosts" {
 
   assert {
     condition = (
-      azurerm_subnet.agent_services.delegation[0].service_delegation[0].name == "Microsoft.App/environments" &&
-      contains(azurerm_subnet.agent_services.delegation[0].service_delegation[0].actions, "Microsoft.Network/virtualNetworks/subnets/join/action") &&
-      azurerm_private_endpoint.pe_aisearch.subnet_id == azurerm_subnet.private_endpoints.id &&
-      azurerm_private_endpoint.cosmosdb.subnet_id == azurerm_subnet.private_endpoints.id &&
-      azurerm_private_endpoint.pe_aisearch.private_dns_zone_group[0].private_dns_zone_ids == tolist([azurerm_private_dns_zone.search.id]) &&
-      azurerm_private_endpoint.cosmosdb.private_dns_zone_group[0].private_dns_zone_ids == tolist([azurerm_private_dns_zone.cosmosdb.id])
+      azapi_resource.agent_services.body.properties.delegations[0].properties.serviceName == "Microsoft.App/environments" &&
+      !contains(keys(azapi_resource.agent_services.body.properties.delegations[0].properties), "actions") &&
+      azapi_resource.pe_aisearch.body.properties.subnet.id == azapi_resource.private_endpoints.id &&
+      azapi_resource.cosmosdb.body.properties.subnet.id == azapi_resource.private_endpoints.id &&
+      azapi_resource.pe_aisearch_dns.body.properties.privateDnsZoneConfigs[0].properties.privateDnsZoneId == azapi_resource.zone["search"].id &&
+      azapi_resource.cosmosdb_dns.body.properties.privateDnsZoneConfigs[0].properties.privateDnsZoneId == azapi_resource.zone["cosmosdb"].id
     )
     error_message = "Agent subnet delegation, connected-service private endpoints, and DNS wiring must remain configured."
   }

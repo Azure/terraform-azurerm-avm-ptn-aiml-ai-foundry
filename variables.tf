@@ -17,6 +17,12 @@ variable "location" {
 variable "resource_group_resource_id" {
   type        = string
   description = "The resource group resource id where the module resources will be deployed."
+  nullable    = false
+
+  validation {
+    condition     = can(provider::azapi::parse_resource_id("Microsoft.Resources/resourceGroups", var.resource_group_resource_id))
+    error_message = "resource_group_resource_id must be a resource group ARM ID."
+  }
 }
 
 variable "ai_model_deployments" {
@@ -127,7 +133,7 @@ DESCRIPTION
 variable "private_endpoint_resource_group_location" {
   type        = string
   default     = null
-  description = "(Optional) The resource group location for private endpoints."
+  description = "Private endpoint region. Set this to the VNet region if it differs from the service region."
 }
 
 variable "private_endpoint_resource_group_name" {
@@ -140,6 +146,11 @@ variable "private_endpoint_subnet_resource_id" {
   type        = string
   default     = null
   description = "(Optional) The subnet ID for private endpoints."
+
+  validation {
+    condition     = var.private_endpoint_subnet_resource_id == null || can(provider::azapi::parse_resource_id("Microsoft.Network/virtualNetworks/subnets", var.private_endpoint_subnet_resource_id))
+    error_message = "private_endpoint_subnet_resource_id must be a subnet ARM ID."
+  }
 }
 
 variable "private_endpoints_manage_dns_zone_groups" {

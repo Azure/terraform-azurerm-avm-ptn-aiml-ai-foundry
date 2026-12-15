@@ -1,3 +1,5 @@
+provider "azapi" {}
+
 module "private_byor" {
   source = "../private-byor"
 

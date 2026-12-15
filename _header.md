@@ -11,6 +11,101 @@ Deploys Azure AI Foundry (account, projects, agent service, connections, RBAC) a
 | **Networking** (private deployments) | <ul><li>Foundry private endpoint</li><li>VNet, subnets, private DNS (example)</li><li>Bastion, jump VM (example)</li></ul> | Foundry PE is module-owned. VNet / DNS / Bastion / VM live in the examples and in your landing zone. Designed to pair with the [AI Landing Zone Accelerator](https://github.com/Azure/terraform-azurerm-avm-ptn-aiml-landing-zone). |
 | **Observability** | <ul><li>Diagnostic settings</li><li>Log Analytics workspace (example)</li></ul> | Workspace lives in the example / landing zone. |
 
+## Upgrading from 0.14.0
+
+This is a **breaking provider and state migration**. Azure control-plane operations
+use `Azure/azapi` `~> 2.12`. The `/azurerm` suffix in older Registry module
+addresses is a namespace, not a provider requirement. The pattern keeps its
+existing AzAPI account, model, project, connection and capability host addresses.
+It uses local Key Vault and Cosmos DB modules because the published Terraform
+resource modules still required AzureRM at the time of migration.
+
+Test on a disposable copy of the deployment first. A new deployment does not
+test an upgrade. Keep resource names, map keys, identity aliases, regions, DNS
+ownership and encryption inputs unchanged during the move.
+
+1. With the previous version initialized, stop concurrent runs, take a protected
+   backend snapshot and inventory `terraform state list`. Record the ARM IDs and
+   assignment UUIDs of affected resources. Treat state and saved plans as sensitive.
+2. Switch the module version and run `terraform init -upgrade`. Keep the old
+   provider configuration available for state reads until migration is complete.
+   Declarative moves cover the primary managed accounts, Foundry and Search
+   endpoints (including both previous DNS ownership variants), diagnostics
+   and grants, and project grants. Provider conversion
+   still requires a successful Azure read. If conversion fails, use the import
+   procedure below rather than accepting replacement.
+3. Adopt previously inline DNS groups and remap Storage extensions as applicable.
+   Run `terraform plan -out=upgrade.tfplan` and inspect `terraform show upgrade.tfplan`.
+   Stop on unexpected deletion, replacement, encryption or access changes.
+   Apply only a reviewed plan and run a second plan to confirm no drift before
+   removing any now-unused provider configuration.
+
+AzureRM stored DNS zone groups inside the endpoint. For each **module-managed**
+group, import its actual child ARM ID, not the zone ID. Never import groups owned
+by Azure Policy. Replace `module.foundry` and `primary` with your module and key.
+Inside the pattern the new group addresses are
+`azapi_resource.private_dns_zone_group["foundry"]`,
+`azapi_resource.private_dns_zone_group["search:primary"]` and, under each
+Key Vault or Cosmos DB module, `azapi_resource.private_dns_zone_groups["vault"]`
+or `azapi_resource.private_dns_zone_groups["sql"]`.
+
+```powershell
+terraform import 'module.foundry.azapi_resource.private_dns_zone_group["foundry"]' "$endpointId/privateDnsZoneGroups/$groupName"
+```
+
+Storage 0.11.0 moves the account itself, but extensions may require per-key
+adoption. The following paths are relative to `module.foundry.module.storage_account["primary"]`:
+
+| Previous binding | Destination |
+| --- | --- |
+| `azurerm_private_endpoint.this["blob"]` or `azurerm_private_endpoint.this_unmanaged_dns_zone_groups["blob"]` | `module.private_endpoints["blob"].azapi_resource.this` |
+| Inline managed Storage DNS group | `module.private_endpoints["blob"].azapi_resource.private_dns_zone_group[0]` |
+| `azurerm_monitor_diagnostic_setting.storage_account["logs"]` | `module.diagnostic_setting_storage_account.azapi_resource.this["logs"]` |
+| `azurerm_role_assignment.storage_account["reader"]` | `module.role_assignments.azapi_resource.this["reader"]` |
+
+For an unsupported move, first verify the live ARM ID and your state backup.
+Use `terraform state rm` only on the exact old binding, then `terraform import`
+at the destination **before applying**. For diagnostics use
+`<target-id>/providers/Microsoft.Insights/diagnosticSettings/<name>`, not the
+old compound state ID. For Storage grants import the original UUID into the
+corresponding `module.role_assignments.module.interfaces.random_uuid.role_assignment_name["reader"]`
+as well as importing the role assignment by ARM ID. If adoption fails, stop,
+restore the snapshot and previous configuration together, and investigate.
+
+CMK lookup now uses ARM vault and key metadata reads rather than Key Vault
+data-plane reads. An omitted version resolves to the latest version returned by
+ARM. The encryption identity still needs Key Vault Crypto User. The deployment
+identity must be able to read the vault, key and identity and manage assignments.
+
+## Private endpoints across regions
+
+Place the endpoint in the **VNet's region**. The resource group's metadata
+location does not determine the endpoint region. For a shared hub, set
+`private_endpoint_resource_group_location` to the hub region and supply its
+subnet ID. Use `ai_foundry.private_endpoint` to override the account only:
+
+```hcl
+create_private_endpoints = true
+ai_foundry = {
+  private_endpoint = {
+    name                             = "pe-foundry"
+    network_interface_name           = "nic-foundry"
+    location                         = "westus"
+    resource_group_resource_id       = var.hub_resource_group_id
+    subnet_resource_id               = var.hub_subnet_id
+    unmanaged_dns_zone_group_enabled = true
+  }
+}
+```
+
+Use unmanaged DNS when the platform owns zone groups. Otherwise pass the
+private DNS zone IDs and link the zones to client VNets or provide DNS forwarding.
+For zones created in the same apply, use `private_dns_zone_resource_ids` with
+a known list length. For regional isolation, use separate pattern instances
+and regional subnets. A remote private endpoint provides connectivity, not
+model replication, failover or regional capacity. Changing the NIC name or subnet
+on an existing endpoint may replace it.
+
 ## Production guidance: BYOR vs CYOR
 
 This module supports two ways of providing the dependent data services (Key Vault, Storage Account, Cosmos DB, AI Search):
@@ -161,14 +256,13 @@ creates an identity and attaches it to the account and two projects in one apply
 
 ## Utility dependency upgrades
 
-The regions utility now uses version `0.13.0`. Its region catalog, filtering and
-output definitions are unchanged from `0.12.0`, but it requires a deployment
-location and replaces its old telemetry bindings with an empty, subscription-
+The regions utility now uses version `0.15.0`. It requires a deployment
+location and uses an empty, subscription-
 scoped ARM deployment. With telemetry enabled, the deployment identity needs
 permission to manage subscription deployments in the selected location. The
 module forwards `enable_telemetry` to this dependency.
 
-Fresh examples use `Azure/avm-utl-naming/azure` `0.2.0` with its default modern
+Fresh examples use `Azure/avm-utl-naming/azure` `0.3.0` with its default modern
 renderer and `names` output. This utility is used only by examples, not by the
 reusable Foundry module. Modern names can differ from the previous
 `Azure/naming/azurerm` `0.4.3` or `legacy_mode = true` examples. Reusing an existing
@@ -220,17 +314,16 @@ resource ID. The AVM interfaces utility resolves names at the exact target scope
 Optional fields are `name` (a lowercase UUID), `description`, `condition`,
 `condition_version`, `delegated_managed_identity_resource_id`, and `principal_type`.
 Use `condition_version = "2.0"` with a condition. AzAPI makes no Entra principal
-lookup, so the standard compatibility field `skip_service_principal_aad_check`
-has no effect; supply `principal_type = "ServicePrincipal"` explicitly when required.
+lookup. On account and Search grants `skip_service_principal_aad_check = true`
+defaults an omitted principal type to `ServicePrincipal`. An explicit type wins.
 The utility generates a persistent random UUID when `name` is omitted. Keep map
 keys stable, even when principal IDs are not known until apply. To change a role or
 principal after creation, replace the map entry using a new key.
 
-The existing `ai_foundry.role_assignments` interface and its resource addresses
-are unchanged. Do not configure the same scope/principal/role combination through
-both interfaces: Azure rejects duplicate assignments. No state migration is needed
-for this additive capability. Removing a new map entry revokes that assignment on
-the next apply; rollback does not alter legacy or dependent-resource grants.
+The nested `ai_foundry.role_assignments` interface remains independent.
+Its assignments move to `azapi_resource.foundry_role_assignments` with the same
+keys. Do not configure the same scope/principal/role through both interfaces:
+Azure rejects duplicate assignments. Removing an entry revokes the grant.
 
 The independently consumable `modules/ai-foundry-project` submodule also accepts
 `role_assignments` directly and returns a keyed `role_assignments` summary.

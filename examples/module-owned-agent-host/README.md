@@ -71,6 +71,8 @@ wrapper's host-output guards. Mocked tests do not prove Azure ordering or
 automatic-host behavior.
 
 ```hcl
+provider "azapi" {}
+
 module "private_byor" {
   source = "../private-byor"
 
@@ -86,11 +88,9 @@ module "private_byor" {
 
 The following requirements are needed by this module:
 
-- <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) (>= 1.9, < 2.0)
+- <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) (>= 1.16, < 2.0)
 
 - <a name="requirement_azapi"></a> [azapi](#requirement\_azapi) (~> 2.12)
-
-- <a name="requirement_modtm"></a> [modtm](#requirement\_modtm) (~> 0.3)
 
 ## Resources
 
