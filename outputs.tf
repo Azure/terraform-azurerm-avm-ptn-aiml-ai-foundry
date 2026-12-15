@@ -15,9 +15,9 @@ output "ai_foundry_encryption_status" {
   description = "The encryption configuration status of the AI Foundry account."
   value = var.ai_foundry.customer_managed_key != null ? {
     enabled              = true
-    key_vault_uri        = data.azurerm_key_vault.cmk[0].vault_uri
+    key_vault_uri        = data.azapi_resource.cmk_vault[0].output.properties.vaultUri
     key_name             = var.ai_foundry.customer_managed_key.key_name
-    key_version          = var.ai_foundry.customer_managed_key.key_version != null ? var.ai_foundry.customer_managed_key.key_version : data.azurerm_key_vault_key.cmk[0].version
+    key_version          = local.cmk_version
     identity_resource_id = var.ai_foundry.customer_managed_key.user_assigned_identity_resource_id
   } : { enabled = false }
 }
@@ -69,8 +69,7 @@ output "ai_model_deployment_ids" {
 
 output "ai_search_id" {
   description = "The resource ID of the AI Search service."
-  #value       = { for k, v in var.ai_search_definition : k => try(v.existing_resource_id, null) != null ? v.existing_resource_id : module.ai_search[k].resource_id }
-  value = { for k, v in var.ai_search_definition : k => try(v.existing_resource_id, null) != null ? v.existing_resource_id : azapi_resource.ai_search[k].id }
+  value       = local.search_ids
 }
 
 output "ai_search_name" {

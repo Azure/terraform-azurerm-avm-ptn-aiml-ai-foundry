@@ -9,18 +9,6 @@ mock_provider "azapi" {
   }
 }
 
-mock_provider "azurerm" {
-  mock_data "azurerm_client_config" {
-    defaults = {
-      tenant_id       = "00000000-0000-0000-0000-000000000003"
-      subscription_id = "00000000-0000-0000-0000-000000000001"
-      object_id       = "00000000-0000-0000-0000-000000000002"
-    }
-  }
-}
-
-mock_provider "modtm" {}
-
 mock_provider "random" {}
 
 mock_provider "time" {}
@@ -42,6 +30,18 @@ override_resource {
 
 override_data {
   target = module.avm_interfaces.data.azapi_resource_list.role_definitions
+  values = {
+    output = {
+      results = [{
+        role_name = "Reader"
+        id        = "/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7"
+      }]
+    }
+  }
+}
+
+override_data {
+  target = module.legacy_account_roles[0].data.azapi_resource_list.role_definitions
   values = {
     output = {
       results = [{
@@ -158,7 +158,7 @@ run "account_scope_and_standard_fields" {
   }
   assert {
     condition = (
-      azapi_resource.role_assignments["reader"].body.properties.roleDefinitionId == "/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7" &&
+      azapi_resource.role_assignments["reader"].body.properties.roleDefinitionId == "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7" &&
       azapi_resource.role_assignments["reader"].body.properties.principalId == var.role_assignments["reader"].principal_id &&
       azapi_resource.role_assignments["reader"].body.properties.principalType == "User" &&
       azapi_resource.role_assignments["reader"].body.properties.description == null &&
@@ -172,7 +172,7 @@ run "account_scope_and_standard_fields" {
   assert {
     condition = (
       azapi_resource.role_assignments["delegated"].name == var.role_assignments["delegated"].name &&
-      azapi_resource.role_assignments["delegated"].body.properties.roleDefinitionId == var.role_assignments["delegated"].role_definition_id_or_name &&
+      azapi_resource.role_assignments["delegated"].body.properties.roleDefinitionId == "/subscriptions/00000000-0000-0000-0000-000000000001${var.role_assignments["delegated"].role_definition_id_or_name}" &&
       azapi_resource.role_assignments["delegated"].body.properties.principalId == var.role_assignments["delegated"].principal_id &&
       azapi_resource.role_assignments["delegated"].body.properties.principalType == "ServicePrincipal" &&
       azapi_resource.role_assignments["delegated"].body.properties.description == var.role_assignments["delegated"].description &&
@@ -184,7 +184,7 @@ run "account_scope_and_standard_fields" {
     error_message = "Role definition IDs and every supported optional field must reach the correct ARM body properties."
   }
   assert {
-    condition     = length(azurerm_role_assignment.foundry_role_assignments) == 0 && azapi_resource.ai_foundry.body.identity.type == "SystemAssigned"
+    condition     = length(azapi_resource.foundry_role_assignments) == 0 && azapi_resource.ai_foundry.body.identity.type == "SystemAssigned"
     error_message = "New assignments must not duplicate legacy grants or change identity defaults."
   }
 }
@@ -285,8 +285,8 @@ run "two_projects_keep_assignments_separate" {
   }
   assert {
     condition = (
-      module.ai_foundry_project["research"].role_assignments["reader"].role_definition_id == "/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7" &&
-      module.ai_foundry_project["operations"].role_assignments["reader"].role_definition_id == var.ai_projects["operations"].role_assignments["reader"].role_definition_id_or_name &&
+      module.ai_foundry_project["research"].role_assignments["reader"].role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7" &&
+      module.ai_foundry_project["operations"].role_assignments["reader"].role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000001${var.ai_projects["operations"].role_assignments["reader"].role_definition_id_or_name}" &&
       module.ai_foundry_project["research"].role_assignments["reader"].scope != module.ai_foundry_project["operations"].role_assignments["reader"].scope &&
       length(azapi_resource.role_assignments) == 0 &&
       length(module.ai_foundry_project) == 2
@@ -324,7 +324,7 @@ run "omitted_maps_create_no_assignments" {
     condition = (
       length(azapi_resource.role_assignments) == 0 &&
       length(module.avm_interfaces.role_assignments_azapi) == 0 &&
-      length(azurerm_role_assignment.foundry_role_assignments) == 0 &&
+      length(azapi_resource.foundry_role_assignments) == 0 &&
       length(module.ai_foundry_project["research"].role_assignments) == 0 &&
       azapi_resource.ai_foundry.body.identity.type == "SystemAssigned"
     )
@@ -352,10 +352,10 @@ run "legacy_account_interface_remains_independent" {
   assert {
     condition = (
       length(azapi_resource.role_assignments) == 0 &&
-      length(azurerm_role_assignment.foundry_role_assignments) == 1 &&
-      azurerm_role_assignment.foundry_role_assignments["legacy_reader"].scope == azapi_resource.ai_foundry.id
+      length(azapi_resource.foundry_role_assignments) == 1 &&
+      azapi_resource.foundry_role_assignments["legacy_reader"].parent_id == azapi_resource.ai_foundry.id
     )
-    error_message = "Existing nested account grants must retain their resource addresses and scope."
+    error_message = "Nested account grants must retain their keys and scope independently of top-level grants."
   }
 }
 

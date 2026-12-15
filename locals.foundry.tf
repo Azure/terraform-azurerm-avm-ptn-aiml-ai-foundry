@@ -63,7 +63,7 @@ locals {
   # (excluding the CMK-only identity, which does not need Cosmos/Storage data-plane access).
   ai_foundry_user_assigned_principal_ids = [
     for id in tolist(var.ai_foundry.managed_identities.user_assigned_resource_ids) :
-    data.azurerm_user_assigned_identity.ai_foundry_account[id].principal_id
+    data.azapi_resource.ai_foundry_account[id].output.properties.principalId
   ]
   ai_foundry_user_assigned_identity_principals = {
     for key, identity in data.azapi_resource.ai_foundry_account_keyed : key => {
@@ -71,12 +71,8 @@ locals {
       principal_id = identity.output.properties.principalId
     }
   }
-  foundry_default_role_assignments = {
-    #holding this variable in the event we need to add static defaults in the future.
-  }
-  foundry_role_assignments = merge(
-    local.foundry_default_role_assignments,
-    var.ai_foundry.role_assignments
+  cmk = var.ai_foundry.customer_managed_key
+  cmk_version = local.cmk == null ? null : (
+    local.cmk.key_version != null ? local.cmk.key_version : basename(data.azapi_resource.cmk_key[0].output.properties.keyUriWithVersion)
   )
-  role_definition_resource_substring = "providers/Microsoft.Authorization/roleDefinitions"
 }

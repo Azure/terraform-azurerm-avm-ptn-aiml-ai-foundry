@@ -9,18 +9,6 @@ mock_provider "azapi" {
   }
 }
 
-mock_provider "azurerm" {
-  mock_data "azurerm_client_config" {
-    defaults = {
-      tenant_id       = "00000000-0000-0000-0000-000000000003"
-      subscription_id = "00000000-0000-0000-0000-000000000001"
-      object_id       = "00000000-0000-0000-0000-000000000002"
-    }
-  }
-}
-
-mock_provider "modtm" {}
-
 mock_provider "random" {}
 
 mock_provider "time" {}
@@ -77,8 +65,6 @@ run "sql_account_without_databases_disables_local_authentication" {
     }
   }
 
-  # Read child outputs backed by the mocked account resource, not root inputs.
-  # The root does not configure SQL databases, so the child uses its empty map.
   assert {
     condition = (
       length(module.cosmosdb) == 3 &&
@@ -97,7 +83,7 @@ run "sql_account_without_databases_disables_local_authentication" {
   }
 }
 
-run "released_auth_wrapper" {
+run "local_auth_wrapper" {
   command = apply
 
   module {
@@ -105,16 +91,88 @@ run "released_auth_wrapper" {
   }
 
   providers = {
-    azapi   = azapi
-    azurerm = azurerm
-    modtm   = modtm
-    random  = random
-    time    = time
+    azapi  = azapi
+    random = random
   }
 
   assert {
     condition     = output.local_authentication_disabled == true
-    error_message = "The upstream authentication wrapper must retain its secure SQL API account configuration."
+    error_message = "The standalone account must retain its secure SQL API configuration."
+  }
+}
+
+run "managed_dependencies_translate_legacy_diagnostics" {
+  command = apply
+
+  override_resource {
+    target = module.key_vault["vault"].azapi_resource.this
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.KeyVault/vaults/test-vault"
+      output = {
+        properties = { vaultUri = "https://test-vault.vault.azure.net/" }
+      }
+    }
+  }
+
+  override_resource {
+    target = module.cosmosdb["sql"].azapi_resource.this
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.DocumentDB/databaseAccounts/test-cosmos"
+    }
+  }
+
+  override_resource {
+    target = module.storage_account["sa"].azapi_resource.this
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Storage/storageAccounts/foundrytestsa"
+    }
+  }
+
+  variables {
+    key_vault_definition = {
+      vault = {
+        name = "test-vault"
+        diagnostic_settings = {
+          audit = {
+            workspace_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.OperationalInsights/workspaces/logs"
+            log_categories        = ["AuditEvent"]
+          }
+        }
+      }
+    }
+    cosmosdb_definition = {
+      sql = {
+        name = "test-cosmos"
+        diagnostic_settings = {
+          db = {
+            workspace_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.OperationalInsights/workspaces/logs"
+            metric_categories     = ["Requests", "SLI"]
+          }
+        }
+      }
+    }
+    storage_account_definition = {
+      sa = {
+        name                     = "foundrytestsa"
+        account_replication_type = "LRS"
+        diagnostic_settings_storage_account = {
+          storage = {
+            workspace_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.OperationalInsights/workspaces/logs"
+            metric_categories     = ["Transaction"]
+          }
+        }
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      one(local.byor_diagnostic_settings.key_vault.vault.audit.logs).category == "AuditEvent" &&
+      one(local.byor_diagnostic_settings.cosmosdb.sql.db.logs).category_group == "allLogs" &&
+      toset(local.byor_diagnostic_settings.cosmosdb.sql.db.metrics[*].category) == toset(["Requests", "SLI"]) &&
+      module.storage_account["sa"].resource.body.sku.name == "Standard_LRS"
+    )
+    error_message = "Explicit log categories must replace default groups and each account must retain its selected metrics and SKU."
   }
 }
 

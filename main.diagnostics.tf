@@ -1,35 +1,84 @@
-resource "azurerm_monitor_diagnostic_setting" "this" {
+data "azapi_resource_list" "diagnostic_categories" {
+  for_each = local.diagnostic_targets
+
+  parent_id = each.value.target_id
+  type      = var.resource_types.insights_diagnostic_settings_categories
+  response_export_values = {
+    categories = "value[].{name: name, kind: properties.categoryType, groups: properties.categoryGroups}"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(each.value.log_groups) == 0 || length(each.value.log_categories) == 0
+      error_message = "Use log groups or individual categories, not both. Set log_groups = [] when selecting individual categories."
+    }
+  }
+}
+
+moved {
+  from = azurerm_monitor_diagnostic_setting.this
+  to   = azapi_resource.diagnostic_settings
+}
+
+resource "azapi_resource" "diagnostic_settings" {
   for_each = var.diagnostic_settings
 
-  name                           = each.value.name != null ? each.value.name : "diag-${local.ai_foundry_name}"
-  target_resource_id             = azapi_resource.ai_foundry.id
-  eventhub_authorization_rule_id = each.value.event_hub_authorization_rule_resource_id
-  eventhub_name                  = each.value.event_hub_name
-  log_analytics_destination_type = each.value.log_analytics_destination_type
-  log_analytics_workspace_id     = each.value.workspace_resource_id
-  partner_solution_id            = each.value.marketplace_partner_resource_id
-  storage_account_id             = each.value.storage_account_resource_id
+  name                 = coalesce(each.value.name, "diag-${local.ai_foundry_name}")
+  type                 = var.resource_types.insights_diagnostic_settings
+  parent_id            = azapi_resource.ai_foundry.id
+  body                 = module.avm_interfaces.diagnostic_settings_azapi_v2["account:${each.key}"].body
+  ignore_null_property = true
+  list_unique_id_property = {
+    "properties.logs"    = length(each.value.log_groups) > 0 ? "categoryGroup" : "category"
+    "properties.metrics" = "category"
+  }
+  response_export_values = []
+  ignore_body_changes = length(var.ignore_body_changes.insights_diagnostic_settings) > 0 ? var.ignore_body_changes.insights_diagnostic_settings : null
+  retry = var.retry
 
-  dynamic "enabled_log" {
-    for_each = each.value.log_categories
+  dynamic "timeouts" {
+    for_each = var.timeouts == null ? [] : [var.timeouts]
 
     content {
-      category = enabled_log.value
+      create = timeouts.value.create
+      delete = timeouts.value.delete
+      read   = timeouts.value.read
+      update = timeouts.value.update
     }
   }
-  dynamic "enabled_log" {
-    for_each = each.value.log_groups
+
+}
+
+moved {
+  from = azurerm_monitor_diagnostic_setting.this_aisearch
+  to   = azapi_resource.search_diagnostic_settings
+}
+
+resource "azapi_resource" "search_diagnostic_settings" {
+  for_each = local.search_diagnostics
+
+  name                 = coalesce(each.value.name, "diag-${basename(each.value.target_id)}")
+  type                 = var.resource_types.insights_diagnostic_settings
+  parent_id            = each.value.target_id
+  body                 = module.avm_interfaces.diagnostic_settings_azapi_v2["search:${each.key}"].body
+  ignore_null_property = true
+  list_unique_id_property = {
+    "properties.logs"    = length(each.value.log_groups) > 0 ? "categoryGroup" : "category"
+    "properties.metrics" = "category"
+  }
+  response_export_values = []
+  ignore_body_changes = length(var.ignore_body_changes.insights_diagnostic_settings) > 0 ? var.ignore_body_changes.insights_diagnostic_settings : null
+  retry = var.retry
+
+  dynamic "timeouts" {
+    for_each = var.timeouts == null ? [] : [var.timeouts]
 
     content {
-      category_group = enabled_log.value
+      create = timeouts.value.create
+      delete = timeouts.value.delete
+      read   = timeouts.value.read
+      update = timeouts.value.update
     }
   }
 
-  dynamic "enabled_metric" {
-    for_each = each.value.metric_categories
-
-    content {
-      category = enabled_metric.value
-    }
-  }
 }

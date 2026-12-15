@@ -9,28 +9,10 @@ mock_provider "azapi" {
   }
   mock_data "azapi_resource" {
     defaults = {
-      output = { properties = { principalId = "00000000-0000-0000-0000-000000000020" } }
+      output = { properties = { principalId = "00000000-0000-0000-0000-000000000020", clientId = "00000000-0000-0000-0000-000000000021", vaultUri = "https://test-agents.vault.azure.net/" } }
     }
   }
 }
-
-mock_provider "azurerm" {
-  mock_data "azurerm_client_config" {
-    defaults = {
-      tenant_id       = "00000000-0000-0000-0000-000000000003"
-      subscription_id = "00000000-0000-0000-0000-000000000001"
-      object_id       = "00000000-0000-0000-0000-000000000002"
-    }
-  }
-  mock_data "azurerm_user_assigned_identity" {
-    defaults = {
-      principal_id = "00000000-0000-0000-0000-000000000020"
-      client_id    = "00000000-0000-0000-0000-000000000021"
-    }
-  }
-}
-
-mock_provider "modtm" {}
 
 mock_provider "random" {}
 

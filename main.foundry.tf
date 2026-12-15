@@ -32,6 +32,7 @@ resource "azapi_resource" "ai_foundry" {
   retry                     = var.retry
   schema_validation_enabled = false
   tags                      = var.tags
+  ignore_body_changes = length(var.ignore_body_changes.cognitiveservices_accounts) > 0 ? var.ignore_body_changes.cognitiveservices_accounts : null
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]
@@ -66,6 +67,8 @@ resource "azapi_resource" "ai_agent_capability_host" {
   }
   retry                     = var.retry
   schema_validation_enabled = false
+  response_export_values = []
+  ignore_body_changes = length(var.ignore_body_changes.cognitiveservices_accounts_capability_hosts) > 0 ? var.ignore_body_changes.cognitiveservices_accounts_capability_hosts : null
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]
@@ -104,6 +107,8 @@ resource "azapi_resource" "ai_model_deployment" {
   }
   retry = var.retry
   tags  = var.tags
+  response_export_values = []
+  ignore_body_changes = length(var.ignore_body_changes.cognitiveservices_accounts_deployments) > 0 ? var.ignore_body_changes.cognitiveservices_accounts_deployments : null
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]
@@ -119,35 +124,68 @@ resource "azapi_resource" "ai_model_deployment" {
   depends_on = [azapi_resource.ai_foundry]
 }
 
-# Data sources for CMK configuration
-data "azurerm_key_vault" "cmk" {
-  count = var.ai_foundry.customer_managed_key != null ? 1 : 0
+data "azapi_resource" "cmk_vault" {
+  count = local.cmk != null ? 1 : 0
 
-  name                = split("/", var.ai_foundry.customer_managed_key.key_vault_resource_id)[8]
-  resource_group_name = split("/", var.ai_foundry.customer_managed_key.key_vault_resource_id)[4]
+  resource_id            = local.cmk.key_vault_resource_id
+  type                   = var.resource_types.keyvault_vaults_lookup
+  response_export_values = ["properties.vaultUri"]
 }
 
-data "azurerm_key_vault_key" "cmk" {
-  count = var.ai_foundry.customer_managed_key != null ? 1 : 0
+data "azapi_resource" "cmk_key" {
+  count = local.cmk != null ? 1 : 0
 
-  key_vault_id = var.ai_foundry.customer_managed_key.key_vault_resource_id
-  name         = var.ai_foundry.customer_managed_key.key_name
+  parent_id              = local.cmk.key_vault_resource_id
+  name                   = local.cmk.key_name
+  type                   = var.resource_types.keyvault_vaults_keys
+  response_export_values = ["properties.keyUriWithVersion"]
 }
 
-data "azurerm_user_assigned_identity" "cmk" {
-  count = var.ai_foundry.customer_managed_key != null ? 1 : 0
+data "azapi_resource" "cmk_identity" {
+  count = local.cmk != null ? 1 : 0
 
-  name                = split("/", var.ai_foundry.customer_managed_key.user_assigned_identity_resource_id)[8]
-  resource_group_name = split("/", var.ai_foundry.customer_managed_key.user_assigned_identity_resource_id)[4]
+  resource_id            = local.cmk.user_assigned_identity_resource_id
+  type                   = var.resource_types.managedidentity_user_assigned_identities
+  response_export_values = ["properties.principalId", "properties.clientId"]
 }
 
-# Role assignment for UAMI to access Key Vault
-resource "azurerm_role_assignment" "cmk_key_vault_crypto_user" {
-  count = var.ai_foundry.customer_managed_key != null ? 1 : 0
+moved {
+  from = azurerm_role_assignment.cmk_key_vault_crypto_user
+  to   = azapi_resource.cmk_key_vault_crypto_user
+}
 
-  principal_id         = data.azurerm_user_assigned_identity.cmk[0].principal_id
-  scope                = var.ai_foundry.customer_managed_key.key_vault_resource_id
-  role_definition_name = "Key Vault Crypto User"
+resource "azapi_resource" "cmk_key_vault_crypto_user" {
+  count = local.cmk != null ? 1 : 0
+
+  type      = var.resource_types.authorization_role_assignments
+  parent_id = local.cmk.key_vault_resource_id
+  name      = uuidv5("url", lower("${local.cmk.key_vault_resource_id}/${data.azapi_resource.cmk_identity[0].output.properties.principalId}/key-vault-crypto-user"))
+  body = {
+    properties = {
+      principalId      = data.azapi_resource.cmk_identity[0].output.properties.principalId
+      principalType    = "ServicePrincipal"
+      roleDefinitionId = "/subscriptions/${split("/", local.cmk.key_vault_resource_id)[2]}/providers/Microsoft.Authorization/roleDefinitions/12338af0-0e69-4776-bea7-57ae8d297424"
+    }
+  }
+  replace_triggers_refs = ["properties.principalId", "properties.roleDefinitionId"]
+  response_export_values = []
+  ignore_body_changes = length(var.ignore_body_changes.authorization_role_assignments) > 0 ? var.ignore_body_changes.authorization_role_assignments : null
+  retry = var.retry
+
+  dynamic "timeouts" {
+    for_each = var.timeouts == null ? [] : [var.timeouts]
+
+    content {
+      create = timeouts.value.create
+      delete = timeouts.value.delete
+      read   = timeouts.value.read
+      update = timeouts.value.update
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [name]
+  }
 
   depends_on = [azapi_resource.ai_foundry]
 }
@@ -158,7 +196,9 @@ resource "time_sleep" "cmk_rbac_wait" {
 
   create_duration = "60s"
 
-  depends_on = [azurerm_role_assignment.cmk_key_vault_crypto_user]
+  triggers = {
+    assignment_id = azapi_resource.cmk_key_vault_crypto_user[0].id
+  }
 }
 
 # Update AI Foundry with CMK encryption
@@ -172,15 +212,16 @@ resource "azapi_update_resource" "ai_foundry_cmk" {
       encryption = {
         keySource = "Microsoft.KeyVault"
         keyVaultProperties = {
-          keyVaultUri      = data.azurerm_key_vault.cmk[0].vault_uri
-          keyName          = var.ai_foundry.customer_managed_key.key_name
-          keyVersion       = var.ai_foundry.customer_managed_key.key_version != null ? var.ai_foundry.customer_managed_key.key_version : data.azurerm_key_vault_key.cmk[0].version
-          identityClientId = data.azurerm_user_assigned_identity.cmk[0].client_id
+          keyVaultUri      = data.azapi_resource.cmk_vault[0].output.properties.vaultUri
+          keyName          = local.cmk.key_name
+          keyVersion       = local.cmk_version
+          identityClientId = data.azapi_resource.cmk_identity[0].output.properties.clientId
         }
       }
     }
   }
   retry = var.retry
+  response_export_values = []
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]
@@ -203,68 +244,4 @@ resource "time_sleep" "ai_foundry_wait" {
   create_duration = "5m"
 
   depends_on = [azapi_resource.ai_foundry, azapi_update_resource.ai_foundry_cmk]
-}
-
-resource "azurerm_private_endpoint" "ai_foundry" {
-  count = var.create_private_endpoints && var.private_endpoints_manage_dns_zone_groups ? 1 : 0
-
-  location            = coalesce(var.private_endpoint_resource_group_location, var.location)
-  name                = "pe-${azapi_resource.ai_foundry.name}"
-  resource_group_name = coalesce(var.private_endpoint_resource_group_name, basename(var.resource_group_resource_id))
-  subnet_id           = var.private_endpoint_subnet_resource_id
-  tags                = var.tags
-
-  private_service_connection {
-    is_manual_connection           = false
-    name                           = "psc-${azapi_resource.ai_foundry.name}"
-    private_connection_resource_id = azapi_resource.ai_foundry.id
-    subresource_names              = ["account"]
-  }
-
-  dynamic "private_dns_zone_group" {
-    for_each = length(var.ai_foundry.private_dns_zone_resource_ids) > 0 ? [1] : []
-
-    content {
-      name                 = "pe-${azapi_resource.ai_foundry.name}-dns"
-      private_dns_zone_ids = var.ai_foundry.private_dns_zone_resource_ids
-    }
-  }
-
-  depends_on = [azapi_resource.ai_foundry, time_sleep.ai_foundry_wait]
-}
-
-resource "azurerm_private_endpoint" "unmanaged_ai_foundry" {
-  count = var.create_private_endpoints && !var.private_endpoints_manage_dns_zone_groups ? 1 : 0
-
-  location            = coalesce(var.private_endpoint_resource_group_location, var.location)
-  name                = "pe-${azapi_resource.ai_foundry.name}"
-  resource_group_name = coalesce(var.private_endpoint_resource_group_name, basename(var.resource_group_resource_id))
-  subnet_id           = var.private_endpoint_subnet_resource_id
-  tags                = var.tags
-
-  private_service_connection {
-    is_manual_connection           = false
-    name                           = "psc-${azapi_resource.ai_foundry.name}"
-    private_connection_resource_id = azapi_resource.ai_foundry.id
-    subresource_names              = ["account"]
-  }
-
-  lifecycle {
-    ignore_changes = [private_dns_zone_group]
-  }
-  depends_on = [azapi_resource.ai_foundry]
-}
-
-resource "azurerm_role_assignment" "foundry_role_assignments" {
-  for_each = local.foundry_role_assignments
-
-  principal_id                           = each.value.principal_id
-  scope                                  = resource.azapi_resource.ai_foundry.id
-  condition                              = each.value.condition
-  condition_version                      = each.value.condition_version
-  delegated_managed_identity_resource_id = each.value.delegated_managed_identity_resource_id
-  principal_type                         = each.value.principal_type
-  role_definition_id                     = strcontains(lower(each.value.role_definition_id_or_name), lower(local.role_definition_resource_substring)) ? each.value.role_definition_id_or_name : null
-  role_definition_name                   = strcontains(lower(each.value.role_definition_id_or_name), lower(local.role_definition_resource_substring)) ? null : each.value.role_definition_id_or_name
-  skip_service_principal_aad_check       = each.value.skip_service_principal_aad_check
 }

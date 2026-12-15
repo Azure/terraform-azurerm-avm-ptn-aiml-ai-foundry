@@ -1,11 +1,9 @@
 module "cosmosdb" {
-  source  = "Azure/avm-res-documentdb-databaseaccount/azurerm"
-  version = "0.11.0"
+  source = "../../../modules/cosmos-db"
 
   location                      = "australiaeast"
   name                          = "test-cosmos"
-  resource_group_name           = "test"
+  parent_id                     = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test"
   enable_telemetry              = false
   local_authentication_disabled = true
-  sql_databases                 = {}
 }

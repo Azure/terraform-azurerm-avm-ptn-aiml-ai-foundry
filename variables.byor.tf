@@ -1,5 +1,8 @@
 variable "ai_search_definition" {
   type = map(object({
+    private_endpoint_name                   = optional(string)
+    private_endpoint_network_interface_name = optional(string)
+    private_dns_zone_resource_ids           = optional(list(string))
     existing_resource_id         = optional(string, null)
     name                         = optional(string)
     private_dns_zone_resource_id = optional(string, null)
@@ -47,6 +50,8 @@ Configuration object for the Azure AI Search service to be created as part of th
   - `existing_resource_id` - (Optional) The resource ID of an existing AI Search service to use. If provided, the service will not be created and the other inputs will be ignored.
   - `name` - (Optional) The name of the AI Search service. If not provided, a name will be generated.
   - `private_dns_zone_resource_id` - (Optional) The resource ID of the existing private DNS zone for AI Search. If not provided or set to null, no DNS zone group will be created.
+  - `private_dns_zone_resource_ids` - Optional list overriding the single zone ID. Use a list with known length for zones created during this apply.
+  - `private_endpoint_name`, `private_endpoint_network_interface_name` - Optional Search endpoint and NIC names.
   - `diagnostic_settings` - (Optional) A map of diagnostic settings to create. Each entry follows the AVM diagnostic_settings interface.
   - `sku` - (Optional) The SKU of the AI Search service. Default is "standard".
   - `local_authentication_enabled` - (Optional) Whether local authentication is enabled. Default is true.
@@ -70,10 +75,21 @@ Configuration object for the Azure AI Search service to be created as part of th
     - `principal_type` - (Optional) Type of the principal (User, Group, ServicePrincipal).
   - `enable_telemetry` - (Optional) Whether telemetry is enabled for the AI Search module. Default is true.
 DESCRIPTION
+
+  validation {
+    condition = alltrue([for service in values(var.ai_search_definition) : alltrue([
+      for id in concat(coalesce(service.private_dns_zone_resource_ids, []), service.private_dns_zone_resource_id[*]) :
+      can(provider::azapi::parse_resource_id("Microsoft.Network/privateDnsZones", id))
+    ])])
+    error_message = "Search private DNS zones must use private DNS zone ARM IDs."
+  }
 }
 
 variable "cosmosdb_definition" {
   type = map(object({
+    private_dns_zone_resource_ids           = optional(list(string))
+    private_endpoint_name                   = optional(string)
+    private_endpoint_network_interface_name = optional(string)
     existing_resource_id         = optional(string, null)
     private_dns_zone_resource_id = optional(string, null)
     diagnostic_settings = optional(map(object({
@@ -159,15 +175,17 @@ Configuration object for the Azure Cosmos DB account to be created for GenAI ser
 - `map key` - The key for the map entry. This key should match the AI project key when creating multiple projects and multiple CosmosDB accounts.
   - `existing_resource_id` - (Optional) The resource ID of an existing Cosmos DB account to use. If provided, the account will not be created and the other inputs will be ignored.
   - `private_dns_zone_resource_id` - (Optional) The resource ID of the existing private DNS zone for Cosmos DB. If not provided or set to null, no DNS zone group will be created.
+  - `private_dns_zone_resource_ids` - Optional list overriding the single zone ID. Use a known-length list for computed IDs.
+  - `private_endpoint_name`, `private_endpoint_network_interface_name` - Optional Cosmos DB endpoint and NIC names.
   - `diagnostic_settings` - (Optional) A map of diagnostic settings to create. Each entry follows the AVM diagnostic_settings interface.
   - `name` - (Optional) The name of the Cosmos DB account. If not provided, a name will be generated.
-  - `secondary_regions` - (Optional) List of secondary regions for geo-replication.
+  - `secondary_regions` - (Optional) Complete list of regions, including the primary with priority zero. Defaults to the deployment region and its paired region when available. Specify regions explicitly when an unpaired region needs redundancy.
     - `location` - The Azure region for the secondary location.
     - `zone_redundant` - (Optional) Whether zone redundancy is enabled for the secondary region. Default is true.
     - `failover_priority` - (Optional) The failover priority for the secondary region. Default is 0.
   - `public_network_access_enabled` - (Optional) Whether public network access is enabled. Default is false.
   - `analytical_storage_enabled` - (Optional) Whether analytical storage is enabled. Default is `false`. Azure no longer permits enabling Analytical Storage during account creation; set this to `true` only on accounts that already had it enabled.
-  - `automatic_failover_enabled` - (Optional) Whether automatic failover is enabled. Default is false.
+  - `automatic_failover_enabled` - (Optional) Whether automatic failover is enabled. Default is true.
   - `local_authentication_disabled` - (Optional) Whether local authentication is disabled. Default is true.
   - `partition_merge_enabled` - (Optional) Whether partition merge is enabled. Default is false.
   - `multiple_write_locations_enabled` - (Optional) Whether multiple write locations are enabled. Default is false.
@@ -213,6 +231,9 @@ DESCRIPTION
 
 variable "key_vault_definition" {
   type = map(object({
+    private_dns_zone_resource_ids           = optional(list(string))
+    private_endpoint_name                   = optional(string)
+    private_endpoint_network_interface_name = optional(string)
     existing_resource_id         = optional(string, null)
     name                         = optional(string)
     private_dns_zone_resource_id = optional(string, null)
@@ -257,6 +278,8 @@ Configuration object for the Azure Key Vault to be created for GenAI services.
   - `existing_resource_id` - (Optional) The resource ID of an existing Key Vault to use. If provided, the vault will not be created and the other inputs will be ignored.
   - `name` - (Optional) The name of the Key Vault. If not provided, a name will be generated.
   - `private_dns_zone_resource_id` - (Optional) The resource ID of the existing private DNS zone for Key Vault. If not provided or set to null, no DNS zone group will be created.
+  - `private_dns_zone_resource_ids` - Optional list overriding the single zone ID. Use a known-length list for computed IDs.
+  - `private_endpoint_name`, `private_endpoint_network_interface_name` - Optional Key Vault endpoint and NIC names.
   - `diagnostic_settings` - (Optional) A map of diagnostic settings to create. Each entry follows the AVM diagnostic_settings interface.
   - `sku` - (Optional) The SKU of the Key Vault. Default is "standard".
   - `tenant_id` - (Optional) The tenant ID for the Key Vault. If not provided, the current tenant will be used.
@@ -299,6 +322,9 @@ variable "storage_account_definition" {
     account_tier             = optional(string, "Standard")
     account_replication_type = optional(string, "ZRS")
     endpoints = optional(map(object({
+      private_dns_zone_resource_ids           = optional(list(string))
+      private_endpoint_name                   = optional(string)
+      private_endpoint_network_interface_name = optional(string)
       type                         = string
       private_dns_zone_resource_id = optional(string, null)
       })), {
@@ -348,6 +374,8 @@ Configuration object for the Azure Storage Account to be created for GenAI servi
   - `endpoints` - (Optional) Map of endpoint configurations to enable. Default includes blob endpoint.
     - `type` - The type of endpoint (e.g., "blob", "file", "queue", "table").
     - `private_dns_zone_resource_id` - (Optional) The resource ID of the existing private DNS zone for the endpoint. If not provided or set to null, no DNS zone group will be created.
+    - `private_dns_zone_resource_ids` - Optional list overriding the single zone ID. Use a known-length list for computed IDs.
+    - `private_endpoint_name`, `private_endpoint_network_interface_name` - Optional Storage endpoint and NIC names.
   - `access_tier` - (Optional) The access tier for the storage account. Default is "Hot".
   - `shared_access_key_enabled` - (Optional) Whether shared access keys are enabled. Default is false.
   - `public_network_access_enabled` - (Optional) Overrides public network access on the Storage Account. Default is null, in which case the value is derived from `create_private_endpoints` (disabled when private endpoints are created, enabled otherwise).
