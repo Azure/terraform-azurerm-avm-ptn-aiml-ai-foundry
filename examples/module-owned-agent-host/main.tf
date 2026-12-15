@@ -1,8 +1,7 @@
+provider "azapi" {}
+
 module "private_byor" {
   source = "../private-byor"
-  providers = {
-    azapi = azapi
-  }
 
   create_account_capability_host = true
   enable_telemetry               = var.enable_telemetry
