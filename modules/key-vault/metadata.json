@@ -1,0 +1,7 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Azure/azure-verified-modules-tools/main/src/Avm.Authoring/Resources/Schemas/v1/avm-module-metadata.schema.json",
+  "moduleDisplayName": "Foundry Key Vault",
+  "moduleDescription": "Deploys an RBAC-enabled Key Vault with optional private connectivity and diagnostic settings for Azure AI Foundry.",
+  "canonicalType": "ai-ml/ai-foundry/key-vault",
+  "telemetryIdPrefix": "46d3xtrf.ptn.de4028d"
+}
