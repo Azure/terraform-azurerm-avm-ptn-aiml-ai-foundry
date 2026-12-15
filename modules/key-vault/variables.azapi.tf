@@ -1,14 +1,13 @@
 variable "ignore_body_changes" {
   type = object({
-    authorization_locks                             = optional(list(string), [])
-    authorization_role_assignments                  = optional(list(string), [])
-    insights_diagnostic_settings                    = optional(list(string), [])
-    keyvault_vaults                                  = optional(list(string), [])
-    network_private_endpoints                        = optional(list(string), [])
+    authorization_locks                               = optional(list(string), [])
+    authorization_role_assignments                    = optional(list(string), [])
+    insights_diagnostic_settings                      = optional(list(string), [])
+    keyvault_vaults                                   = optional(list(string), [])
+    network_private_endpoints                         = optional(list(string), [])
     network_private_endpoints_private_dns_zone_groups = optional(list(string), [])
   })
   default     = {}
-  nullable    = false
   description = <<DESCRIPTION
 Body-relative paths in dot notation. Ignored configuration is not sent to Azure until the path is removed. Changes take effect only after apply.
 
@@ -19,19 +18,19 @@ Body-relative paths in dot notation. Ignored configuration is not sent to Azure 
 - `network_private_endpoints` - Paths on private endpoints.
 - `network_private_endpoints_private_dns_zone_groups` - Paths on private DNS zone groups.
 DESCRIPTION
+  nullable    = false
 }
 
 variable "resource_types" {
   type = object({
-    authorization_locks                             = optional(string, "Microsoft.Authorization/locks@2020-05-01")
-    authorization_role_assignments                  = optional(string, "Microsoft.Authorization/roleAssignments@2022-04-01")
-    insights_diagnostic_settings                    = optional(string, "Microsoft.Insights/diagnosticSettings@2021-05-01-preview")
-    keyvault_vaults                                  = optional(string, "Microsoft.KeyVault/vaults@2025-05-01")
-    network_private_endpoints                        = optional(string, "Microsoft.Network/privateEndpoints@2025-05-01")
+    authorization_locks                               = optional(string, "Microsoft.Authorization/locks@2020-05-01")
+    authorization_role_assignments                    = optional(string, "Microsoft.Authorization/roleAssignments@2022-04-01")
+    insights_diagnostic_settings                      = optional(string, "Microsoft.Insights/diagnosticSettings@2021-05-01-preview")
+    keyvault_vaults                                   = optional(string, "Microsoft.KeyVault/vaults@2025-05-01")
+    network_private_endpoints                         = optional(string, "Microsoft.Network/privateEndpoints@2025-05-01")
     network_private_endpoints_private_dns_zone_groups = optional(string, "Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2025-05-01")
   })
   default     = {}
-  nullable    = false
   description = <<DESCRIPTION
 AzAPI resource types and API versions.
 
@@ -42,6 +41,7 @@ AzAPI resource types and API versions.
 - `network_private_endpoints` - Private endpoints.
 - `network_private_endpoints_private_dns_zone_groups` - Private DNS zone groups.
 DESCRIPTION
+  nullable    = false
 }
 
 variable "retry" {

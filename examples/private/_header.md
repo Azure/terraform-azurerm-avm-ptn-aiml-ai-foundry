@@ -4,7 +4,7 @@ This deploys the module with private networking and secure access.
 
 The Windows VM uses the naming module's `virtual_machine_windows` variant for its guest computer name, which is limited to 15 characters. Its Azure resource name uses the separate `compute_virtual_machine` variant.
 
-Local authentication is disabled for the Foundry account and Cosmos DB. The Bastion public IP preserves the Azure-managed `FirstPartyUsage` IP tag when Azure injects it; other IP tags remain managed by Terraform.
+Local authentication is disabled for the Foundry account and Cosmos DB. Azure manages the Bastion public IP tags. The VM dependency requires Terraform 1.16 or later.
 
 ## Architecture
 

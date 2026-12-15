@@ -1,11 +1,11 @@
 output "key_vault_id" {
   description = "The resource ID of the Key Vault"
-  value       = azurerm_key_vault.this.id
+  value       = azapi_resource.cmk_vault.id
 }
 
 output "key_vault_key_id" {
   description = "The resource ID of the Key Vault Key"
-  value       = azurerm_key_vault_key.cmk.id
+  value       = azapi_resource_action.cmk.output.properties.keyUriWithVersion
 }
 
 output "resource_id" {
@@ -15,5 +15,5 @@ output "resource_id" {
 
 output "user_assigned_identity_id" {
   description = "The resource ID of the User-Assigned Managed Identity"
-  value       = azurerm_user_assigned_identity.cmk.id
+  value       = azapi_resource.cmk_identity.id
 }

@@ -46,11 +46,11 @@ resource "azapi_resource" "ai_search" {
       } : {}
     )
   }
+  ignore_body_changes       = length(var.ignore_body_changes.search_search_services) > 0 ? var.ignore_body_changes.search_search_services : null
+  response_export_values    = []
   retry                     = var.retry
   schema_validation_enabled = true
   tags                      = each.value.tags
-  response_export_values = []
-  ignore_body_changes = length(var.ignore_body_changes.search_search_services) > 0 ? var.ignore_body_changes.search_search_services : null
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]

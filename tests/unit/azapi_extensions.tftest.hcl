@@ -25,6 +25,19 @@ mock_provider "azapi" {
 mock_provider "random" {}
 mock_provider "time" {}
 
+override_resource {
+  target = azapi_resource.search_private_endpoint
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/network/providers/Microsoft.Network/privateEndpoints/pe-index"
+  }
+}
+override_resource {
+  target = azapi_resource.foundry_private_endpoint
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/network/providers/Microsoft.Network/privateEndpoints/pe-foundry"
+  }
+}
+
 override_module {
   target = module.avm_utl_regions
   outputs = {

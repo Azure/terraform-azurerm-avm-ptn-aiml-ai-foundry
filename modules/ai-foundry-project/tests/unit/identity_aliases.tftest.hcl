@@ -21,8 +21,8 @@ mock_provider "azapi" {
   }
 }
 
-mock_provider "azurerm" {}
 
+mock_provider "random" {}
 mock_provider "time" {}
 
 variables {
@@ -74,17 +74,17 @@ run "shared_alias_creates_one_grant_and_preserves_azure_names" {
   }
   assert {
     condition = (
-      keys(azurerm_cosmosdb_sql_role_assignment.enterprise_memory_db_account_umi) == ["identity:application"] &&
-      keys(azurerm_role_assignment.storage_blob_data_owner_account_umi) == ["identity:application"] &&
-      length(azurerm_cosmosdb_sql_role_assignment.enterprise_memory_db_project_smi) == 0 &&
-      length(azurerm_role_assignment.storage_blob_data_owner_project_smi) == 0
+      keys(azapi_resource.enterprise_memory_db_account_umi) == ["identity:application"] &&
+      keys(azapi_resource.storage_blob_data_owner_account_umi) == ["identity:application"] &&
+      length(azapi_resource.enterprise_memory_db_project_smi) == 0 &&
+      length(azapi_resource.storage_blob_data_owner_project_smi) == 0
     )
     error_message = "A shared alias must produce one dependent-service grant, without any SMI grant for a UAMI-only project."
   }
   assert {
     condition = (
-      azurerm_cosmosdb_sql_role_assignment.enterprise_memory_db_account_umi["identity:application"].name == uuidv5("dns", "alias-project-accountumi-00000000-0000-0000-0000-000000000002-enterprisememory_dbsqlrole") &&
-      azurerm_role_assignment.storage_blob_data_owner_account_umi["identity:application"].name == uuidv5("dns", "alias-project-accountumi-00000000-0000-0000-0000-000000000002-teststorageblobdataowner")
+      azapi_resource.enterprise_memory_db_account_umi["identity:application"].name == uuidv5("dns", "alias-project-accountumi-00000000-0000-0000-0000-000000000002-enterprisememory_dbsqlrole") &&
+      azapi_resource.storage_blob_data_owner_account_umi["identity:application"].name == uuidv5("dns", "alias-project-accountumi-00000000-0000-0000-0000-000000000002-teststorageblobdataowner")
     )
     error_message = "Azure assignment names must remain derived from principal IDs, not tracking aliases."
   }
@@ -117,9 +117,11 @@ run "released_system_identity_outputs_remain_azure_derived" {
   }
   assert {
     condition = (
-      azurerm_cosmosdb_sql_role_assignment.enterprise_memory_db_project_smi[0].principal_id == output.ai_foundry_project_system_identity_principal_id &&
-      azurerm_role_assignment.storage_blob_data_owner_project_smi[0].principal_id == output.ai_foundry_project_system_identity_principal_id &&
-      alltrue([for assignment in azurerm_role_assignment.ai_search_role_assignments : assignment.principal_id == output.ai_foundry_project_system_identity_principal_id])
+      azapi_resource.enterprise_memory_db_project_smi[0].body.properties.scope == "${var.cosmos_db_id}/dbs/enterprise_memory" &&
+      azapi_resource.storage_blob_data_owner_project_smi[0].body.properties.conditionVersion == "2.0" &&
+      azapi_resource.enterprise_memory_db_project_smi[0].body.properties.principalId == output.ai_foundry_project_system_identity_principal_id &&
+      azapi_resource.storage_blob_data_owner_project_smi[0].body.properties.principalId == output.ai_foundry_project_system_identity_principal_id &&
+      alltrue([for assignment in azapi_resource.ai_search_role_assignments : assignment.body.properties.principalId == output.ai_foundry_project_system_identity_principal_id])
     )
     error_message = "Existing service assignments must retain the actual system-assigned principal rather than a configured or generated substitute."
   }
@@ -137,10 +139,10 @@ run "user_alias_cannot_overwrite_system_identity_or_legacy_keys" {
 
   assert {
     condition = (
-      contains(keys(azurerm_role_assignment.ai_search_role_assignments), "search_index_data_contributor") &&
-      contains(keys(azurerm_role_assignment.ai_search_role_assignments), "identity:system_assigned:search_index_data_contributor") &&
-      length(azurerm_role_assignment.ai_search_role_assignments) == 4 &&
-      contains(keys(azurerm_role_assignment.storage_blob_data_owner_account_umi), "00000000-0000-0000-0000-000000000003")
+      contains(keys(azapi_resource.ai_search_role_assignments), "search_index_data_contributor") &&
+      contains(keys(azapi_resource.ai_search_role_assignments), "identity:system_assigned:search_index_data_contributor") &&
+      length(azapi_resource.ai_search_role_assignments) == 4 &&
+      contains(keys(azapi_resource.storage_blob_data_owner_account_umi), "00000000-0000-0000-0000-000000000003")
     )
     error_message = "SMI connection keys and released principal-ID grant keys must remain intact even for a reserved-looking user alias."
   }
@@ -214,8 +216,8 @@ run "rejects_duplicate_legacy_and_alias_principals" {
   }
 
   expect_failures = [
-    azurerm_cosmosdb_sql_role_assignment.enterprise_memory_db_account_umi,
-    azurerm_role_assignment.storage_blob_data_owner_account_umi,
+    azapi_resource.enterprise_memory_db_account_umi,
+    azapi_resource.storage_blob_data_owner_account_umi,
   ]
 }
 

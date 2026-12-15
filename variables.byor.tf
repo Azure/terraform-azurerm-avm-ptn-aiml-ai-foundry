@@ -3,9 +3,9 @@ variable "ai_search_definition" {
     private_endpoint_name                   = optional(string)
     private_endpoint_network_interface_name = optional(string)
     private_dns_zone_resource_ids           = optional(list(string))
-    existing_resource_id         = optional(string, null)
-    name                         = optional(string)
-    private_dns_zone_resource_id = optional(string, null)
+    existing_resource_id                    = optional(string, null)
+    name                                    = optional(string)
+    private_dns_zone_resource_id            = optional(string, null)
     diagnostic_settings = optional(map(object({
       name                                     = optional(string, null)
       log_categories                           = optional(set(string), [])
@@ -90,8 +90,8 @@ variable "cosmosdb_definition" {
     private_dns_zone_resource_ids           = optional(list(string))
     private_endpoint_name                   = optional(string)
     private_endpoint_network_interface_name = optional(string)
-    existing_resource_id         = optional(string, null)
-    private_dns_zone_resource_id = optional(string, null)
+    existing_resource_id                    = optional(string, null)
+    private_dns_zone_resource_id            = optional(string, null)
     diagnostic_settings = optional(map(object({
       name                                     = optional(string, null)
       log_categories                           = optional(set(string), [])
@@ -234,9 +234,9 @@ variable "key_vault_definition" {
     private_dns_zone_resource_ids           = optional(list(string))
     private_endpoint_name                   = optional(string)
     private_endpoint_network_interface_name = optional(string)
-    existing_resource_id         = optional(string, null)
-    name                         = optional(string)
-    private_dns_zone_resource_id = optional(string, null)
+    existing_resource_id                    = optional(string, null)
+    name                                    = optional(string)
+    private_dns_zone_resource_id            = optional(string, null)
     diagnostic_settings = optional(map(object({
       name                                     = optional(string, null)
       log_categories                           = optional(set(string), [])
@@ -325,8 +325,8 @@ variable "storage_account_definition" {
       private_dns_zone_resource_ids           = optional(list(string))
       private_endpoint_name                   = optional(string)
       private_endpoint_network_interface_name = optional(string)
-      type                         = string
-      private_dns_zone_resource_id = optional(string, null)
+      type                                    = string
+      private_dns_zone_resource_id            = optional(string, null)
       })), {
       blob = {
         type = "blob"

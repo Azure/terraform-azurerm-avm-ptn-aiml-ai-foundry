@@ -65,15 +65,15 @@ module "storage_account" {
   private_endpoints = var.create_private_endpoints ? {
     for endpoint in each.value.endpoints :
     endpoint.type => {
-      location                      = coalesce(var.private_endpoint_resource_group_location, var.location)
-      name                          = coalesce(endpoint.private_endpoint_name, "${local.storage_account_names[each.key]}-${endpoint.type}-pe")
-      network_interface_name        = endpoint.private_endpoint_network_interface_name
-      private_dns_zone_resource_ids = coalesce(endpoint.private_dns_zone_resource_ids, endpoint.private_dns_zone_resource_id[*])
+      location                        = coalesce(var.private_endpoint_resource_group_location, var.location)
+      name                            = coalesce(endpoint.private_endpoint_name, "${local.storage_account_names[each.key]}-${endpoint.type}-pe")
+      network_interface_name          = endpoint.private_endpoint_network_interface_name
+      private_dns_zone_resource_ids   = coalesce(endpoint.private_dns_zone_resource_ids, endpoint.private_dns_zone_resource_id[*])
       private_service_connection_name = "pse-${local.storage_account_names[each.key]}"
-      resource_group_name           = var.private_endpoint_resource_group_name
-      subnet_resource_id            = var.private_endpoint_subnet_resource_id
-      subresource_name              = endpoint.type
-      tags                          = merge(var.tags, each.value.tags)
+      resource_group_name             = var.private_endpoint_resource_group_name
+      subnet_resource_id              = var.private_endpoint_subnet_resource_id
+      subresource_name                = endpoint.type
+      tags                            = merge(var.tags, each.value.tags)
     }
   } : {}
   private_endpoints_manage_dns_zone_group = var.private_endpoints_manage_dns_zone_groups
@@ -89,16 +89,16 @@ module "cosmosdb" {
   source   = "./modules/cosmos-db"
   for_each = { for k, v in var.cosmosdb_definition : k => v if v.existing_resource_id == null && var.create_byor == true }
 
-  location                   = var.location
-  name                       = try(each.value.name, null) != null ? each.value.name : (try(var.base_name, null) != null ? "${var.base_name}-${each.key}-foundry-cosmosdb-${random_string.resource_token.result}" : "${each.key}-foundry-cosmosdb-${random_string.resource_token.result}")
-  parent_id                  = var.resource_group_resource_id
-  analytical_storage_config  = each.value.analytical_storage_config
-  analytical_storage_enabled = each.value.analytical_storage_enabled
-  automatic_failover_enabled = each.value.automatic_failover_enabled
-  backup                     = each.value.backup
-  capabilities               = each.value.capabilities
-  capacity                   = each.value.capacity
-  consistency_policy         = each.value.consistency_policy
+  location                              = var.location
+  name                                  = try(each.value.name, null) != null ? each.value.name : (try(var.base_name, null) != null ? "${var.base_name}-${each.key}-foundry-cosmosdb-${random_string.resource_token.result}" : "${each.key}-foundry-cosmosdb-${random_string.resource_token.result}")
+  parent_id                             = var.resource_group_resource_id
+  analytical_storage_config             = each.value.analytical_storage_config
+  analytical_storage_enabled            = each.value.analytical_storage_enabled
+  automatic_failover_enabled            = each.value.automatic_failover_enabled
+  backup                                = each.value.backup
+  capabilities                          = each.value.capabilities
+  capacity                              = each.value.capacity
+  consistency_policy                    = each.value.consistency_policy
   cors_rule                             = each.value.cors_rule
   diagnostic_settings                   = local.byor_diagnostic_settings.cosmosdb[each.key]
   enable_telemetry                      = var.enable_telemetry

@@ -1,19 +1,10 @@
 terraform {
-  required_version = ">= 1.9, < 2.0"
+  required_version = ">= 1.16, < 2.0"
 
   required_providers {
     azapi = {
       source  = "Azure/azapi"
-      version = "~> 2.0"
-    }
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 4.0"
-    }
-    # tflint-ignore: terraform_unused_required_providers
-    modtm = {
-      source  = "Azure/modtm"
-      version = "~> 0.3"
+      version = "~> 2.12"
     }
     random = {
       source  = "hashicorp/random"
@@ -26,27 +17,14 @@ terraform {
   }
 }
 
-provider "azurerm" {
-  storage_use_azuread = true
-  features {
-    resource_group {
-      prevent_deletion_if_contains_resources = false
-    }
-    virtual_machine {
-      delete_os_disk_on_deletion = true
-    }
-    cognitive_account {
-      purge_soft_delete_on_destroy = true
-    }
-  }
-}
+provider "azapi" {}
 
 # Get current subscription data
-data "azurerm_client_config" "current" {}
+data "azapi_client_config" "current" {}
 
 module "regions" {
   source  = "Azure/avm-utl-regions/azurerm"
-  version = "0.13.0"
+  version = "0.15.0"
 
   location               = var.location
   enable_telemetry       = var.enable_telemetry
@@ -65,263 +43,190 @@ locals {
 
 module "naming" {
   source  = "Azure/avm-utl-naming/azure"
-  version = "0.2.0"
+  version = "0.3.0"
 
   suffix        = [local.base_name]
   unique-length = 5
 }
 
-resource "azurerm_resource_group" "this" {
-  location = random_shuffle.locations.result[0]
-  name     = module.naming.names.resource_group.name_unique
-}
-
-# User-Assigned Managed Identity for CMK
-resource "azurerm_user_assigned_identity" "cmk" {
-  location            = azurerm_resource_group.this.location
-  name                = module.naming.names.user_assigned_identity.name_unique
-  resource_group_name = azurerm_resource_group.this.name
-}
-
-# Key Vault for CMK
-resource "azurerm_key_vault" "this" {
-  location                   = azurerm_resource_group.this.location
-  name                       = module.naming.names.key_vault_vault.name_unique
-  resource_group_name        = azurerm_resource_group.this.name
-  sku_name                   = "standard"
-  tenant_id                  = data.azurerm_client_config.current.tenant_id
-  enable_rbac_authorization  = true
-  purge_protection_enabled   = true
-  soft_delete_retention_days = 7
-}
-
-# Grant current user Key Vault Administrator role
-resource "azurerm_role_assignment" "kv_admin_current_user" {
-  principal_id         = data.azurerm_client_config.current.object_id
-  scope                = azurerm_key_vault.this.id
-  role_definition_name = "Key Vault Administrator"
-}
-
-# Wait for RBAC propagation
-resource "time_sleep" "rbac_wait" {
-  create_duration = "60s"
-
-  depends_on = [azurerm_role_assignment.kv_admin_current_user]
-}
-
-# Key Vault Key for encryption
-resource "azurerm_key_vault_key" "cmk" {
-  key_opts = [
-    "decrypt",
-    "encrypt",
-    "sign",
-    "unwrapKey",
-    "verify",
-    "wrapKey",
-  ]
-  key_type     = "RSA"
-  key_vault_id = azurerm_key_vault.this.id
-  name         = "cmk-key"
-  key_size     = 2048
-
-  depends_on = [time_sleep.rbac_wait]
+resource "azapi_resource" "resource_group" {
+  location               = random_shuffle.locations.result[0]
+  name                   = module.naming.names.resource_group.name_unique
+  parent_id              = data.azapi_client_config.current.subscription_resource_id
+  type                   = "Microsoft.Resources/resourceGroups@2025-04-01"
+  body                   = {}
+  response_export_values = []
 }
 
 # Virtual Network for private endpoints and agent services
-resource "azurerm_virtual_network" "this" {
-  location            = azurerm_resource_group.this.location
-  name                = module.naming.names.virtual_network.name_unique
-  resource_group_name = azurerm_resource_group.this.name
-  address_space       = ["192.168.0.0/16"]
+resource "azapi_resource" "vnet" {
+  location  = azapi_resource.resource_group.location
+  name      = module.naming.names.virtual_network.name_unique
+  parent_id = azapi_resource.resource_group.id
+  type      = "Microsoft.Network/virtualNetworks@2024-05-01"
+  body = {
+    properties = { addressSpace = { addressPrefixes = ["192.168.0.0/16"] } }
+  }
+  response_export_values = []
 }
 
-# Subnet for private endpoints
-resource "azurerm_subnet" "private_endpoints" {
-  name                 = "snet-private-endpoints"
-  resource_group_name  = azurerm_resource_group.this.name
-  virtual_network_name = azurerm_virtual_network.this.name
-  address_prefixes     = ["192.168.1.0/24"]
-}
-
-# Subnet for AI agent services (Container Apps)
-resource "azurerm_subnet" "agent_services" {
-  name                 = "snet-agent-services"
-  resource_group_name  = azurerm_resource_group.this.name
-  virtual_network_name = azurerm_virtual_network.this.name
-  address_prefixes     = ["192.168.0.0/24"]
-
-  # Required for Container App Environment
-  delegation {
-    name = "Microsoft.App.environments"
-
-    service_delegation {
-      name    = "Microsoft.App/environments"
-      actions = ["Microsoft.Network/virtualNetworks/subnets/join/action"]
+resource "azapi_resource" "private_endpoints" {
+  name      = "snet-private-endpoints"
+  parent_id = azapi_resource.vnet.id
+  type      = "Microsoft.Network/virtualNetworks/subnets@2024-05-01"
+  body = {
+    properties = {
+      addressPrefix = "192.168.1.0/24"
     }
   }
-}
-
-# Subnet for Bastion
-resource "azurerm_subnet" "bastion" {
-  name                 = "AzureBastionSubnet"
-  resource_group_name  = azurerm_resource_group.this.name
-  virtual_network_name = azurerm_virtual_network.this.name
-  address_prefixes     = ["192.168.2.0/26"]
-}
-
-# Subnet for VM
-resource "azurerm_subnet" "vm" {
-  name                 = "snet-vm"
-  resource_group_name  = azurerm_resource_group.this.name
-  virtual_network_name = azurerm_virtual_network.this.name
-  address_prefixes     = ["192.168.3.0/26"]
-}
-
-# Storage Account Private DNS Zone
-resource "azurerm_private_dns_zone" "storage_blob" {
-  name                = "privatelink.blob.core.windows.net"
-  resource_group_name = azurerm_resource_group.this.name
-}
-
-resource "azurerm_private_dns_zone_virtual_network_link" "storage_blob" {
-  name                  = "vnet-link-storage-blob"
-  private_dns_zone_name = azurerm_private_dns_zone.storage_blob.name
-  resource_group_name   = azurerm_resource_group.this.name
-  virtual_network_id    = azurerm_virtual_network.this.id
-}
-
-# Key Vault Private DNS Zone
-resource "azurerm_private_dns_zone" "keyvault" {
-  name                = "privatelink.vaultcore.azure.net"
-  resource_group_name = azurerm_resource_group.this.name
-}
-
-resource "azurerm_private_dns_zone_virtual_network_link" "keyvault" {
-  name                  = "vnet-link-keyvault"
-  private_dns_zone_name = azurerm_private_dns_zone.keyvault.name
-  resource_group_name   = azurerm_resource_group.this.name
-  virtual_network_id    = azurerm_virtual_network.this.id
-}
-
-# Cosmos DB Private DNS Zone
-resource "azurerm_private_dns_zone" "cosmosdb" {
-  name                = "privatelink.documents.azure.com"
-  resource_group_name = azurerm_resource_group.this.name
-}
-
-resource "azurerm_private_dns_zone_virtual_network_link" "cosmosdb" {
-  name                  = "vnet-link-cosmosdb"
-  private_dns_zone_name = azurerm_private_dns_zone.cosmosdb.name
-  resource_group_name   = azurerm_resource_group.this.name
-  virtual_network_id    = azurerm_virtual_network.this.id
-}
-
-# AI Search Private DNS Zone
-resource "azurerm_private_dns_zone" "search" {
-  name                = "privatelink.search.windows.net"
-  resource_group_name = azurerm_resource_group.this.name
-}
-
-resource "azurerm_private_dns_zone_virtual_network_link" "search" {
-  name                  = "vnet-link-search"
-  private_dns_zone_name = azurerm_private_dns_zone.search.name
-  resource_group_name   = azurerm_resource_group.this.name
-  virtual_network_id    = azurerm_virtual_network.this.id
-}
-
-# Cognitive Services Private DNS Zone
-resource "azurerm_private_dns_zone" "openai" {
-  name                = "privatelink.openai.azure.com"
-  resource_group_name = azurerm_resource_group.this.name
-}
-
-resource "azurerm_private_dns_zone_virtual_network_link" "openai" {
-  name                  = "vnet-link-openai"
-  private_dns_zone_name = azurerm_private_dns_zone.openai.name
-  resource_group_name   = azurerm_resource_group.this.name
-  virtual_network_id    = azurerm_virtual_network.this.id
-}
-
-# Cognitive Services General Private DNS Zone
-resource "azurerm_private_dns_zone" "cognitiveservices" {
-  name                = "privatelink.cognitiveservices.azure.com"
-  resource_group_name = azurerm_resource_group.this.name
-}
-
-resource "azurerm_private_dns_zone_virtual_network_link" "cognitiveservices" {
-  name                  = "vnet-link-cognitiveservices"
-  private_dns_zone_name = azurerm_private_dns_zone.cognitiveservices.name
-  resource_group_name   = azurerm_resource_group.this.name
-  virtual_network_id    = azurerm_virtual_network.this.id
-}
-
-# Storage File Private DNS Zone
-resource "azurerm_private_dns_zone" "storage_file" {
-  name                = "privatelink.file.core.windows.net"
-  resource_group_name = azurerm_resource_group.this.name
-}
-
-resource "azurerm_private_dns_zone_virtual_network_link" "storage_file" {
-  name                  = "vnet-link-storage-file"
-  private_dns_zone_name = azurerm_private_dns_zone.storage_file.name
-  resource_group_name   = azurerm_resource_group.this.name
-  virtual_network_id    = azurerm_virtual_network.this.id
-}
-
-# AI Services Private DNS Zone
-resource "azurerm_private_dns_zone" "ai_services" {
-  name                = "privatelink.services.ai.azure.com"
-  resource_group_name = azurerm_resource_group.this.name
-}
-
-resource "azurerm_private_dns_zone_virtual_network_link" "ai_services" {
-  name                  = "vnet-link-ai-services"
-  private_dns_zone_name = azurerm_private_dns_zone.ai_services.name
-  resource_group_name   = azurerm_resource_group.this.name
-  virtual_network_id    = azurerm_virtual_network.this.id
-}
-
-# Bastion Host
-resource "azurerm_public_ip" "example" {
-  allocation_method   = "Static"
-  location            = azurerm_resource_group.this.location
-  name                = module.naming.names.public_ip_address.name_unique
-  resource_group_name = azurerm_resource_group.this.name
-  sku                 = "Standard"
-  zones               = [1, 2, 3]
-}
-
-module "bastion_host" {
-  source  = "Azure/avm-res-network-bastionhost/azurerm"
-  version = "0.9.0"
-
-  location         = azurerm_resource_group.this.location
-  name             = module.naming.names.bastion_host.name_unique
-  parent_id        = azurerm_resource_group.this.id
-  enable_telemetry = var.enable_telemetry
-  ip_configuration = {
-    name                 = "default-ipconfig"
-    subnet_id            = azurerm_subnet.bastion.id
-    public_ip_address_id = azurerm_public_ip.example.id
-    create_public_ip     = false
+  response_export_values = []
+  retry = {
+    error_message_regex = ["AnotherOperationInProgress", "RetryableError"]
   }
-  scale_units            = 2
-  shareable_link_enabled = true
-  sku                    = "Standard"
+}
+
+resource "azapi_resource" "agent_services" {
+  name      = "snet-agent-services"
+  parent_id = azapi_resource.vnet.id
+  type      = "Microsoft.Network/virtualNetworks/subnets@2024-05-01"
+  body = {
+    properties = {
+      addressPrefix = "192.168.0.0/24"
+      delegations = [{
+        name = "Microsoft.App.environments"
+        properties = {
+          serviceName = "Microsoft.App/environments"
+        }
+      }]
+    }
+  }
+  response_export_values = []
+  retry = {
+    error_message_regex = ["AnotherOperationInProgress", "RetryableError"]
+  }
+}
+
+resource "azapi_resource" "bastion" {
+  name      = "AzureBastionSubnet"
+  parent_id = azapi_resource.vnet.id
+  type      = "Microsoft.Network/virtualNetworks/subnets@2024-05-01"
+  body = {
+    properties = {
+      addressPrefix = "192.168.2.0/26"
+    }
+  }
+  response_export_values = []
+  retry = {
+    error_message_regex = ["AnotherOperationInProgress", "RetryableError"]
+  }
+}
+
+resource "azapi_resource" "vm" {
+  name      = "snet-vm"
+  parent_id = azapi_resource.vnet.id
+  type      = "Microsoft.Network/virtualNetworks/subnets@2024-05-01"
+  body = {
+    properties = {
+      addressPrefix = "192.168.3.0/26"
+    }
+  }
+  response_export_values = []
+  retry = {
+    error_message_regex = ["AnotherOperationInProgress", "RetryableError"]
+  }
+}
+
+resource "azapi_resource" "zone" {
+  for_each = {
+    storage_blob      = "privatelink.blob.core.windows.net"
+    keyvault          = "privatelink.vaultcore.azure.net"
+    cosmosdb          = "privatelink.documents.azure.com"
+    search            = "privatelink.search.windows.net"
+    openai            = "privatelink.openai.azure.com"
+    cognitiveservices = "privatelink.cognitiveservices.azure.com"
+    storage_file      = "privatelink.file.core.windows.net"
+    ai_services       = "privatelink.services.ai.azure.com"
+  }
+
+  location               = "global"
+  name                   = each.value
+  parent_id              = azapi_resource.resource_group.id
+  type                   = "Microsoft.Network/privateDnsZones@2024-06-01"
+  body                   = {}
+  response_export_values = []
+  retry = {
+    error_message_regex = ["CannotDeleteResource", "nested resources exist", "AnotherOperationInProgress"]
+  }
+}
+
+resource "azapi_resource" "zone_link" {
+  for_each = azapi_resource.zone
+
+  location  = "global"
+  name      = "vnet-link-${replace(each.key, "_", "-")}"
+  parent_id = each.value.id
+  type      = "Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01"
+  body = {
+    properties = {
+      registrationEnabled = false
+      virtualNetwork      = { id = azapi_resource.vnet.id }
+    }
+  }
+  response_export_values = []
+  retry = {
+    error_message_regex = ["AnotherOperationInProgress", "RetryableError"]
+  }
+}
+
+resource "azapi_resource" "public_ip" {
+  location  = azapi_resource.resource_group.location
+  name      = module.naming.names.public_ip_address.name_unique
+  parent_id = azapi_resource.resource_group.id
+  type      = "Microsoft.Network/publicIPAddresses@2024-05-01"
+  body = {
+    sku        = { name = "Standard" }
+    zones      = ["1", "2", "3"]
+    properties = { publicIPAllocationMethod = "Static" }
+  }
+  response_export_values = []
+}
+
+resource "azapi_resource" "bastion_host" {
+  location  = azapi_resource.resource_group.location
+  name      = module.naming.names.bastion_host.name_unique
+  parent_id = azapi_resource.resource_group.id
+  type      = "Microsoft.Network/bastionHosts@2024-05-01"
+  body = {
+    sku = { name = "Standard" }
+    properties = {
+      scaleUnits          = 2
+      enableShareableLink = true
+      ipConfigurations = [{
+        name = "default-ipconfig"
+        properties = {
+          subnet          = { id = azapi_resource.bastion.id }
+          publicIPAddress = { id = azapi_resource.public_ip.id }
+        }
+      }]
+    }
+  }
+  response_export_values = []
 }
 
 module "virtual_machine" {
   source  = "Azure/avm-res-compute-virtualmachine/azurerm"
-  version = "0.21.0"
+  version = "0.22.1"
 
-  location                                               = azurerm_resource_group.this.location
-  name                                                   = module.naming.names.compute_virtual_machine.name_unique
-  resource_group_name                                    = azurerm_resource_group.this.name
-  zone                                                   = "1"
-  admin_username                                         = "azureadmin"
+  location            = azapi_resource.resource_group.location
+  name                = module.naming.names.compute_virtual_machine.name_unique
+  resource_group_name = azapi_resource.resource_group.name
+  zone                = "1"
+  account_credentials = {
+    admin_credentials                = { username = "azureadmin" }
+    password_authentication_disabled = false
+  }
   bypass_platform_safety_checks_on_user_schedule_enabled = false
   computer_name                                          = module.naming.names.virtual_machine_windows.name_unique
-  disable_password_authentication                        = false
   enable_telemetry                                       = var.enable_telemetry
   network_interfaces = {
     network_interface_1 = {
@@ -329,7 +234,7 @@ module "virtual_machine" {
       ip_configurations = {
         ip_configuration_1 = {
           name                          = "internal"
-          private_ip_subnet_resource_id = azurerm_subnet.vm.id
+          private_ip_subnet_resource_id = azapi_resource.vm.id
         }
       }
     }
@@ -338,6 +243,7 @@ module "virtual_machine" {
     caching              = "ReadWrite"
     storage_account_type = "Premium_LRS"
   }
+  os_type               = "Windows"
   patch_assessment_mode = "AutomaticByPlatform"
   patch_mode            = "AutomaticByPlatform"
   sku_size              = "Standard_D4s_v3"
@@ -352,27 +258,36 @@ module "virtual_machine" {
   }
 }
 
-resource "azurerm_log_analytics_workspace" "this" {
-  location            = azurerm_resource_group.this.location
-  name                = module.naming.names.operational_insights_workspace.name_unique
-  resource_group_name = azurerm_resource_group.this.name
-  retention_in_days   = 30
-  sku                 = "PerGB2018"
+resource "azapi_resource" "workspace" {
+  location  = azapi_resource.resource_group.location
+  name      = module.naming.names.operational_insights_workspace.name_unique
+  parent_id = azapi_resource.resource_group.id
+  type      = "Microsoft.OperationalInsights/workspaces@2023-09-01"
+  body = {
+    properties = {
+      sku             = { name = "PerGB2018" }
+      retentionInDays = 30
+    }
+  }
+  response_export_values = []
 }
 
 # BYOR
 ## TODO: Add diagnostic settings to each BYOR resource
 
-resource "azurerm_user_assigned_identity" "this" {
-  location            = azurerm_resource_group.this.location
-  name                = module.naming.names.user_assigned_identity.name_unique
-  resource_group_name = azurerm_resource_group.this.name
+resource "azapi_resource" "identity" {
+  location               = azapi_resource.resource_group.location
+  name                   = module.naming.names.user_assigned_identity.name_unique
+  parent_id              = azapi_resource.resource_group.id
+  type                   = "Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31"
+  body                   = {}
+  response_export_values = ["properties.principalId"]
 }
 
 resource "azapi_resource" "ai_search" {
-  location  = azurerm_resource_group.this.location
+  location  = azapi_resource.resource_group.location
   name      = module.naming.names.search_service.name_unique
-  parent_id = azurerm_resource_group.this.id
+  parent_id = azapi_resource.resource_group.id
   type      = "Microsoft.Search/searchServices@2024-06-01-preview"
   body = {
     sku = {
@@ -405,36 +320,21 @@ resource "azapi_resource" "ai_search" {
       }
     }
   }
+  response_export_values    = []
   schema_validation_enabled = true
 }
 
 module "key_vault" {
-  source  = "Azure/avm-res-keyvault-vault/azurerm"
-  version = "0.10.2"
+  source = "../../modules/key-vault"
 
-  location                        = azurerm_resource_group.this.location
+  location                        = azapi_resource.resource_group.location
   name                            = module.naming.names.key_vault_vault.name_unique
-  resource_group_name             = azurerm_resource_group.this.name
-  tenant_id                       = data.azurerm_client_config.current.tenant_id
+  parent_id                       = azapi_resource.resource_group.id
+  tenant_id                       = data.azapi_client_config.current.tenant_id
   enable_telemetry                = var.enable_telemetry
   enabled_for_deployment          = true
   enabled_for_disk_encryption     = true
   enabled_for_template_deployment = true
-  keys = {
-    cmk = {
-      key_opts = [
-        "decrypt",
-        "encrypt",
-        "sign",
-        "unwrapKey",
-        "verify",
-        "wrapKey"
-      ]
-      key_type = "RSA"
-      name     = "cmk"
-      key_size = 2048
-    }
-  }
   network_acls = {
     default_action = "Allow"
     bypass         = "AzureServices"
@@ -443,50 +343,64 @@ module "key_vault" {
   role_assignments = {
     deployment_user_kv_admin = {
       role_definition_id_or_name = "Key Vault Administrator"
-      principal_id               = data.azurerm_client_config.current.object_id
+      principal_id               = data.azapi_client_config.current.object_id
     }
     user_assigned_identity_kv_admin = {
       role_definition_id_or_name = "Key Vault Administrator"
-      principal_id               = azurerm_user_assigned_identity.this.principal_id
+      principal_id               = azapi_resource.identity.output.properties.principalId
     }
   }
-  wait_for_rbac_before_key_operations = {
-    create = "60s"
+}
+
+# The dedicated vault owns key cleanup. ARM does not support individual key DELETE.
+resource "azapi_resource_action" "cmk" {
+  method      = "PUT"
+  resource_id = "${module.key_vault.resource_id}/keys/cmk"
+  type        = "Microsoft.KeyVault/vaults/keys@2024-11-01"
+  body = {
+    properties = {
+      keyOps  = ["decrypt", "encrypt", "sign", "unwrapKey", "verify", "wrapKey"]
+      kty     = "RSA"
+      keySize = 2048
+      rotationPolicy = {
+        attributes = { expiryTime = "P90D" }
+        lifetimeActions = [
+          { action = { type = "rotate" }, trigger = { timeBeforeExpiry = "P30D" } },
+          { action = { type = "notify" }, trigger = { timeBeforeExpiry = "P29D" } }
+        ]
+      }
+    }
   }
-  wait_for_rbac_before_secret_operations = {
-    create = "60s"
-  }
+  response_export_values = ["properties.keyUriWithVersion"]
 }
 
 module "storage_account" {
   source  = "Azure/avm-res-storage-storageaccount/azurerm"
-  version = "0.6.9"
+  version = "0.11.0"
 
-  location                 = azurerm_resource_group.this.location
-  name                     = module.naming.names.storage_account.name_unique
-  resource_group_name      = azurerm_resource_group.this.name
-  access_tier              = "Hot"
-  account_kind             = "StorageV2"
-  account_replication_type = "ZRS"
-  account_tier             = "Standard"
+  location         = azapi_resource.resource_group.location
+  name             = module.naming.names.storage_account.name_unique
+  parent_id        = azapi_resource.resource_group.id
+  access_tier      = "Hot"
+  account_kind     = "StorageV2"
+  account_sku_name = "Standard_ZRS"
   customer_managed_key = {
     key_vault_resource_id = module.key_vault.resource_id
-    key_name              = "cmk"
+    key_name              = basename(azapi_resource_action.cmk.resource_id)
     user_assigned_identity = {
-      resource_id = azurerm_user_assigned_identity.this.id
+      resource_id = azapi_resource.identity.id
     }
   }
   enable_telemetry = var.enable_telemetry
 }
 
 module "cosmosdb" {
-  source  = "Azure/avm-res-documentdb-databaseaccount/azurerm"
-  version = "0.10.0"
+  source = "../../modules/cosmos-db"
 
-  location                   = azurerm_resource_group.this.location
+  location                   = azapi_resource.resource_group.location
   name                       = module.naming.names.database_account.name_unique
-  resource_group_name        = azurerm_resource_group.this.name
-  analytical_storage_enabled = true
+  parent_id                  = azapi_resource.resource_group.id
+  analytical_storage_enabled = false
   automatic_failover_enabled = true
   capacity = {
     total_throughput_limit = -1
@@ -498,9 +412,9 @@ module "cosmosdb" {
   }
   customer_managed_key = {
     key_vault_resource_id = module.key_vault.resource_id
-    key_name              = "cmk"
+    key_name              = basename(azapi_resource_action.cmk.resource_id)
     user_assigned_identity = {
-      resource_id = azurerm_user_assigned_identity.this.id
+      resource_id = azapi_resource.identity.id
     }
   }
   enable_telemetry = var.enable_telemetry
@@ -521,20 +435,20 @@ module "ai_foundry" {
   source = "../../"
 
   base_name                  = local.base_name
-  location                   = azurerm_resource_group.this.location
-  resource_group_resource_id = azurerm_resource_group.this.id
+  location                   = azapi_resource.resource_group.location
+  resource_group_resource_id = azapi_resource.resource_group.id
   ai_foundry = {
     create_ai_agent_service = true
     name                    = module.naming.names.cognitive_services_account.name_unique
     customer_managed_key = {
       key_vault_resource_id              = module.key_vault.resource_id
-      key_name                           = "cmk"
-      user_assigned_identity_resource_id = azurerm_user_assigned_identity.this.id
+      key_name                           = basename(azapi_resource_action.cmk.resource_id)
+      user_assigned_identity_resource_id = azapi_resource.identity.id
     }
     managed_identities = {
-      system_assigned            = true
-      user_assigned_resource_ids = toset([azurerm_user_assigned_identity.this.id])
+      system_assigned = true
     }
+    user_assigned_identities = { cmk = azapi_resource.identity.id }
   }
   ai_model_deployments = {
     "gpt-4o" = {
@@ -576,7 +490,7 @@ module "ai_foundry" {
       diagnostic_settings = {
         to_law = {
           name                  = "diag-to-law"
-          workspace_resource_id = azurerm_log_analytics_workspace.this.id
+          workspace_resource_id = azapi_resource.workspace.id
           log_groups            = ["allLogs"]
           metric_categories     = ["AllMetrics"]
         }
@@ -589,7 +503,7 @@ module "ai_foundry" {
       diagnostic_settings = {
         to_law = {
           name                  = "diag-to-law"
-          workspace_resource_id = azurerm_log_analytics_workspace.this.id
+          workspace_resource_id = azapi_resource.workspace.id
           log_groups            = ["allLogs"]
           metric_categories     = ["AllMetrics"]
         }
@@ -605,7 +519,7 @@ module "ai_foundry" {
       diagnostic_settings = {
         to_law = {
           name                  = "diag-to-law"
-          workspace_resource_id = azurerm_log_analytics_workspace.this.id
+          workspace_resource_id = azapi_resource.workspace.id
           log_groups            = ["allLogs"]
           metric_categories     = ["AllMetrics"]
         }
@@ -618,7 +532,7 @@ module "ai_foundry" {
       diagnostic_settings_storage_account = {
         to_law = {
           name                  = "diag-to-law"
-          workspace_resource_id = azurerm_log_analytics_workspace.this.id
+          workspace_resource_id = azapi_resource.workspace.id
           metric_categories     = ["AllMetrics"]
         }
       }
@@ -630,8 +544,8 @@ module "ai_foundry" {
 
 resource "azapi_resource_action" "purge_ai_foundry" {
   method      = "DELETE"
-  resource_id = "/subscriptions/${data.azurerm_client_config.current.subscription_id}/providers/Microsoft.CognitiveServices/locations/${azurerm_resource_group.this.location}/resourceGroups/${azurerm_resource_group.this.name}/deletedAccounts/${module.naming.names.cognitive_services_account.name_unique}"
-  type        = "Microsoft.Resources/resourceGroups/deletedAccounts@2021-04-30"
+  resource_id = "/subscriptions/${data.azapi_client_config.current.subscription_id}/providers/Microsoft.CognitiveServices/locations/${azapi_resource.resource_group.location}/resourceGroups/${azapi_resource.resource_group.name}/deletedAccounts/${module.naming.names.cognitive_services_account.name_unique}"
+  type        = "Microsoft.CognitiveServices/locations/resourceGroups/deletedAccounts@2025-09-01"
   # Deleting the account is asynchronous, so the purge can be issued while the
   # account provisioning state is still non terminal, which returns a 409
   # RequestConflict. Retry until the deletion settles.

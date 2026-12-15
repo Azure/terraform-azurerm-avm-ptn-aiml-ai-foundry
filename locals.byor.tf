@@ -13,7 +13,7 @@ locals {
     for kind, definitions in {
       key_vault = var.key_vault_definition
       cosmosdb  = var.cosmosdb_definition
-    } : kind => {
+      } : kind => {
       for key, definition in definitions : key => {
         for id, setting in definition.diagnostic_settings : id => merge(setting, {
           logs = concat(

@@ -25,7 +25,6 @@ mock_provider "azapi" {
   }
 }
 
-mock_provider "azurerm" {}
 
 mock_provider "time" {}
 
@@ -79,7 +78,6 @@ run "telemetry_omits_tags_without_disabling_project_tags" {
   }
   providers = {
     azapi   = azapi
-    azurerm = azurerm
     random  = random
     time    = time
   }
@@ -133,7 +131,7 @@ run "standalone_project_assignments" {
   }
   assert {
     condition = (
-      azapi_resource.role_assignments["reader"].body.properties.roleDefinitionId == "/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7" &&
+      azapi_resource.role_assignments["reader"].body.properties.roleDefinitionId == "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7" &&
       azapi_resource.role_assignments["reader"].body.properties.principalId == var.role_assignments["reader"].principal_id &&
       azapi_resource.role_assignments["reader"].body.properties.principalType == "Group" &&
       azapi_resource.role_assignments["reader"].body.properties.condition == null &&
@@ -147,7 +145,7 @@ run "standalone_project_assignments" {
   assert {
     condition = (
       azapi_resource.role_assignments["delegated"].name == var.role_assignments["delegated"].name &&
-      azapi_resource.role_assignments["delegated"].body.properties.roleDefinitionId == var.role_assignments["delegated"].role_definition_id_or_name &&
+      azapi_resource.role_assignments["delegated"].body.properties.roleDefinitionId == "/subscriptions/00000000-0000-0000-0000-000000000001${var.role_assignments["delegated"].role_definition_id_or_name}" &&
       azapi_resource.role_assignments["delegated"].body.properties.principalId == var.role_assignments["delegated"].principal_id &&
       azapi_resource.role_assignments["delegated"].body.properties.principalType == "ServicePrincipal" &&
       azapi_resource.role_assignments["delegated"].body.properties.description == var.role_assignments["delegated"].description &&
@@ -164,7 +162,6 @@ run "standalone_project_assignments" {
   }
   providers = {
     azapi   = azapi
-    azurerm = azurerm
     random  = random
     time    = time
   }
@@ -180,13 +177,12 @@ run "empty_defaults_preserve_project_behavior" {
       length(output.role_assignments) == 0 &&
       azapi_resource.ai_foundry_project.body.identity.type == "SystemAssigned" &&
       length(azapi_resource.connection_storage) == 0 &&
-      length(azurerm_role_assignment.storage_role_assignments) == 0
+      length(azapi_resource.storage_role_assignments) == 0
     )
     error_message = "Omitting role assignments must create no grants and preserve identity and connection defaults."
   }
   providers = {
     azapi   = azapi
-    azurerm = azurerm
     random  = random
     time    = time
   }
@@ -207,7 +203,6 @@ run "reject_invalid_delegated_identity" {
   expect_failures = [var.role_assignments]
   providers = {
     azapi   = azapi
-    azurerm = azurerm
     random  = random
     time    = time
   }
@@ -253,7 +248,6 @@ run "forwards_azapi_controls" {
   }
   providers = {
     azapi   = azapi
-    azurerm = azurerm
     random  = random
     time    = time
   }

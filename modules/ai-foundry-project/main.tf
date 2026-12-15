@@ -97,7 +97,7 @@ resource "azapi_resource" "connection_storage" {
     }
   }
 
-  depends_on = [azapi_resource.connection_cosmos, azurerm_role_assignment.storage_role_assignments]
+  depends_on = [azapi_resource.connection_cosmos, azapi_resource.storage_role_assignments]
 }
 
 resource "azapi_resource" "connection_cosmos" {
@@ -135,7 +135,7 @@ resource "azapi_resource" "connection_cosmos" {
     }
   }
 
-  depends_on = [azurerm_role_assignment.cosmosdb_role_assignments]
+  depends_on = [azapi_resource.cosmosdb_role_assignments]
 }
 
 resource "azapi_resource" "connection_search" {
@@ -174,7 +174,7 @@ resource "azapi_resource" "connection_search" {
   lifecycle {
     ignore_changes = [name]
   }
-  depends_on = [azurerm_role_assignment.ai_search_role_assignments,
+  depends_on = [azapi_resource.ai_search_role_assignments,
     azapi_resource.connection_cosmos,
   azapi_resource.connection_storage]
 }
@@ -231,9 +231,9 @@ resource "time_sleep" "wait_rbac_before_capability_host" {
     azapi_resource.connection_storage,
     azapi_resource.connection_cosmos,
     azapi_resource.connection_search,
-    azurerm_role_assignment.ai_search_role_assignments,
-    azurerm_role_assignment.cosmosdb_role_assignments,
-    azurerm_role_assignment.storage_role_assignments,
+    azapi_resource.ai_search_role_assignments,
+    azapi_resource.cosmosdb_role_assignments,
+    azapi_resource.storage_role_assignments,
     time_sleep.wait_project_identities
   ]
 }

@@ -14,7 +14,11 @@ This example deploys AI Foundry with CMK encryption across these components:
 **Core AI Foundry Resources:**
 - AI Foundry Account with CMK encryption enabled
 - AI Foundry Project for development workspace
-- GPT-4 model deployment for AI workloads
+- GPT-4.1 model deployment for AI workloads
+
+The deployment identity needs permission to create keys through ARM and assign roles. The example uses a dedicated vault with purge protection. Destroy deletes the vault with its key, subject to the vault's soft-delete retention period.
+
+1. Create the identity, vault and key.
 2. Deploy AI Foundry account (initially without CMK)
 3. Assign "Key Vault Crypto User" role to the UAMI
 4. Update AI Foundry account to apply CMK encryption

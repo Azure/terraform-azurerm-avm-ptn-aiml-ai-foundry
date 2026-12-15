@@ -26,13 +26,13 @@ resource "azapi_resource" "ai_foundry" {
     }
   }
   # Child-project deletion changes the account ETag; preserve wildcard deletion.
-  delete_headers = { "If-Match" = "*" }
+  delete_headers      = { "If-Match" = "*" }
+  ignore_body_changes = length(var.ignore_body_changes.cognitiveservices_accounts) > 0 ? var.ignore_body_changes.cognitiveservices_accounts : null
   # Preserve the released provider-default projection rather than invalidating existing outputs.
   response_export_values    = null
   retry                     = var.retry
   schema_validation_enabled = false
   tags                      = var.tags
-  ignore_body_changes = length(var.ignore_body_changes.cognitiveservices_accounts) > 0 ? var.ignore_body_changes.cognitiveservices_accounts : null
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]
@@ -65,10 +65,10 @@ resource "azapi_resource" "ai_agent_capability_host" {
       customerSubnet = local.ai_agent_customer_subnet
     } : {})
   }
+  ignore_body_changes       = length(var.ignore_body_changes.cognitiveservices_accounts_capability_hosts) > 0 ? var.ignore_body_changes.cognitiveservices_accounts_capability_hosts : null
+  response_export_values    = []
   retry                     = var.retry
   schema_validation_enabled = false
-  response_export_values = []
-  ignore_body_changes = length(var.ignore_body_changes.cognitiveservices_accounts_capability_hosts) > 0 ? var.ignore_body_changes.cognitiveservices_accounts_capability_hosts : null
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]
@@ -105,10 +105,10 @@ resource "azapi_resource" "ai_model_deployment" {
       capacity = each.value.scale.capacity
     }
   }
-  retry = var.retry
-  tags  = var.tags
+  ignore_body_changes    = length(var.ignore_body_changes.cognitiveservices_accounts_deployments) > 0 ? var.ignore_body_changes.cognitiveservices_accounts_deployments : null
   response_export_values = []
-  ignore_body_changes = length(var.ignore_body_changes.cognitiveservices_accounts_deployments) > 0 ? var.ignore_body_changes.cognitiveservices_accounts_deployments : null
+  retry                  = var.retry
+  tags                   = var.tags
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]
@@ -135,8 +135,8 @@ data "azapi_resource" "cmk_vault" {
 data "azapi_resource" "cmk_key" {
   count = local.cmk != null ? 1 : 0
 
-  parent_id              = local.cmk.key_vault_resource_id
   name                   = local.cmk.key_name
+  parent_id              = local.cmk.key_vault_resource_id
   type                   = var.resource_types.keyvault_vaults_keys
   response_export_values = ["properties.keyUriWithVersion"]
 }
@@ -157,9 +157,9 @@ moved {
 resource "azapi_resource" "cmk_key_vault_crypto_user" {
   count = local.cmk != null ? 1 : 0
 
-  type      = var.resource_types.authorization_role_assignments
-  parent_id = local.cmk.key_vault_resource_id
   name      = uuidv5("url", lower("${local.cmk.key_vault_resource_id}/${data.azapi_resource.cmk_identity[0].output.properties.principalId}/key-vault-crypto-user"))
+  parent_id = local.cmk.key_vault_resource_id
+  type      = var.resource_types.authorization_role_assignments
   body = {
     properties = {
       principalId      = data.azapi_resource.cmk_identity[0].output.properties.principalId
@@ -167,10 +167,10 @@ resource "azapi_resource" "cmk_key_vault_crypto_user" {
       roleDefinitionId = "/subscriptions/${split("/", local.cmk.key_vault_resource_id)[2]}/providers/Microsoft.Authorization/roleDefinitions/12338af0-0e69-4776-bea7-57ae8d297424"
     }
   }
-  replace_triggers_refs = ["properties.principalId", "properties.roleDefinitionId"]
+  ignore_body_changes    = length(var.ignore_body_changes.authorization_role_assignments) > 0 ? var.ignore_body_changes.authorization_role_assignments : null
+  replace_triggers_refs  = ["properties.principalId", "properties.roleDefinitionId"]
   response_export_values = []
-  ignore_body_changes = length(var.ignore_body_changes.authorization_role_assignments) > 0 ? var.ignore_body_changes.authorization_role_assignments : null
-  retry = var.retry
+  retry                  = var.retry
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]
@@ -186,7 +186,6 @@ resource "azapi_resource" "cmk_key_vault_crypto_user" {
   lifecycle {
     ignore_changes = [name]
   }
-
   depends_on = [azapi_resource.ai_foundry]
 }
 
@@ -195,7 +194,6 @@ resource "time_sleep" "cmk_rbac_wait" {
   count = var.ai_foundry.customer_managed_key != null ? 1 : 0
 
   create_duration = "60s"
-
   triggers = {
     assignment_id = azapi_resource.cmk_key_vault_crypto_user[0].id
   }
@@ -220,8 +218,8 @@ resource "azapi_update_resource" "ai_foundry_cmk" {
       }
     }
   }
-  retry = var.retry
   response_export_values = []
+  retry                  = var.retry
 
   dynamic "timeouts" {
     for_each = var.timeouts == null ? [] : [var.timeouts]

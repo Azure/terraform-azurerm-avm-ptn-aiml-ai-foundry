@@ -13,7 +13,7 @@ locals {
           key          = identity_key == "system_assigned" ? role_key : "${identity_key}:${role_key}"
           principal_id = principal_id
           role_key     = role_key
-          role_name    = role.role_definition_id_or_name
+          role_id      = role
         }
       ]
     ]) : entry.key => entry

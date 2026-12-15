@@ -1,19 +1,19 @@
 variable "location" {
   type        = string
-  nullable    = false
   description = "Azure region for the Cosmos DB account."
+  nullable    = false
 }
 
 variable "name" {
   type        = string
-  nullable    = false
   description = "Globally unique Cosmos DB account name."
+  nullable    = false
 }
 
 variable "parent_id" {
   type        = string
-  nullable    = false
   description = "Resource ID of the existing resource group for the Cosmos DB account."
+  nullable    = false
 
   validation {
     condition     = can(provider::azapi::parse_resource_id("Microsoft.Resources/resourceGroups", var.parent_id))
@@ -32,15 +32,15 @@ variable "analytical_storage_config" {
 variable "analytical_storage_enabled" {
   type        = bool
   default     = false
-  nullable    = false
   description = "Whether the account uses analytical storage."
+  nullable    = false
 }
 
 variable "automatic_failover_enabled" {
   type        = bool
   default     = true
-  nullable    = false
   description = "Allow automatic failover to another region."
+  nullable    = false
 }
 
 variable "backup" {
@@ -52,8 +52,8 @@ variable "backup" {
     tier                = optional(string, "Continuous30Days")
   })
   default     = {}
-  nullable    = false
   description = "Backup policy type. Continuous uses tier; Periodic uses interval_in_minutes, retention_in_hours and storage_redundancy."
+  nullable    = false
 
   validation {
     condition     = contains(["Continuous", "Periodic"], var.backup.type)
@@ -66,8 +66,8 @@ variable "capabilities" {
     name = string
   }))
   default     = []
-  nullable    = false
   description = "Account capabilities, each identified by its name."
+  nullable    = false
 }
 
 variable "capacity" {
@@ -75,8 +75,8 @@ variable "capacity" {
     total_throughput_limit = optional(number, -1)
   })
   default     = {}
-  nullable    = false
   description = "The account total_throughput_limit in RU/s. Use -1 for no limit."
+  nullable    = false
 }
 
 variable "consistency_policy" {
@@ -86,8 +86,8 @@ variable "consistency_policy" {
     max_staleness_prefix    = optional(number, 100001)
   })
   default     = {}
-  nullable    = false
   description = "The consistency_level. BoundedStaleness also uses max_interval_in_seconds and max_staleness_prefix."
+  nullable    = false
 }
 
 variable "cors_rule" {
@@ -124,6 +124,17 @@ variable "customer_managed_key" {
   }
 }
 
+variable "enable_telemetry" {
+  type        = bool
+  default     = true
+  description = <<DESCRIPTION
+This variable controls whether or not telemetry is enabled for the module.
+For more information see <https://aka.ms/avm/telemetryinfo>.
+If it is set to false, then no telemetry will be collected.
+DESCRIPTION
+  nullable    = false
+}
+
 variable "geo_locations" {
   type = list(object({
     location          = string
@@ -131,8 +142,8 @@ variable "geo_locations" {
     zone_redundant    = optional(bool, true)
   }))
   default     = []
-  nullable    = false
   description = "Each replica location, its failover_priority (zero for the primary) and whether it is zone_redundant. Defaults to the account region only."
+  nullable    = false
 
   validation {
     condition     = alltrue([for priority in range(length(var.geo_locations)) : contains(var.geo_locations[*].failover_priority, priority)])
@@ -143,50 +154,50 @@ variable "geo_locations" {
 variable "ip_range_filter" {
   type        = set(string)
   default     = []
-  nullable    = false
   description = "IPv4 addresses or CIDR ranges allowed through the firewall."
+  nullable    = false
 }
 
 variable "local_authentication_disabled" {
   type        = bool
   default     = true
-  nullable    = false
   description = "Disable local authentication and require Microsoft Entra authentication."
+  nullable    = false
 }
 
 variable "multiple_write_locations_enabled" {
   type        = bool
   default     = false
-  nullable    = false
   description = "Allow writes in multiple regions with periodic backups."
+  nullable    = false
 }
 
 variable "network_acl_bypass_for_azure_services" {
   type        = bool
   default     = true
-  nullable    = false
   description = "Allow trusted Azure services to bypass network ACLs."
+  nullable    = false
 }
 
 variable "network_acl_bypass_resource_ids" {
   type        = set(string)
   default     = []
-  nullable    = false
   description = "Resource IDs of services permitted to bypass network ACLs."
+  nullable    = false
 }
 
 variable "partition_merge_enabled" {
   type        = bool
   default     = false
-  nullable    = false
   description = "Enable physical partition merges."
+  nullable    = false
 }
 
 variable "public_network_access_enabled" {
   type        = bool
   default     = false
-  nullable    = false
   description = "Allow access through the public endpoint subject to firewall rules."
+  nullable    = false
 }
 
 variable "virtual_network_rules" {
@@ -194,8 +205,8 @@ variable "virtual_network_rules" {
     subnet_id = string
   }))
   default     = []
-  nullable    = false
   description = "Virtual network rules, each with the subnet_id of an allowed subnet."
+  nullable    = false
 
   validation {
     condition = alltrue([
@@ -204,15 +215,4 @@ variable "virtual_network_rules" {
     ])
     error_message = "Each subnet_id must be a subnet resource ID."
   }
-}
-
-variable "enable_telemetry" {
-  type        = bool
-  default     = true
-  nullable    = false
-  description = <<DESCRIPTION
-This variable controls whether or not telemetry is enabled for the module.
-For more information see <https://aka.ms/avm/telemetryinfo>.
-If it is set to false, then no telemetry will be collected.
-DESCRIPTION
 }

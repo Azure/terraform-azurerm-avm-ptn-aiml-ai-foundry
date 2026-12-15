@@ -25,8 +25,30 @@ variable "diagnostic_settings" {
     event_hub_name                           = optional(string, null)
     marketplace_partner_resource_id          = optional(string, null)
   }))
-  default  = {}
-  nullable = false
+  default     = {}
+  description = <<DESCRIPTION
+A map of diagnostic settings to create on the resource. The map key is deliberately arbitrary to avoid issues where map keys maybe unknown at plan time.
+
+- `name` - (Optional) The name of the diagnostic setting. One will be generated if not set, however this will not be unique if you want to create multiple diagnostic setting resources.
+- `logs` - (Optional) A set of log entries to send to the destination. Each entry has the following attributes:
+  - `category` - (Optional) The name of a specific log category to enable. Mutually exclusive with `category_group`.
+  - `category_group` - (Optional) The name of a log category group to enable (for example, `allLogs` or `audit`). Mutually exclusive with `category`.
+  - `enabled` - (Optional) Whether the log entry is enabled. Defaults to `true`.
+  - `retention_policy` - (Optional) The retention policy for the log entry.
+    - `days` - (Optional) The retention period in days. Defaults to `0` (retain indefinitely).
+    - `enabled` - (Optional) Whether the retention policy is enabled. Defaults to `false`.
+- `metrics` - (Optional) A set of metric entries to send to the destination. Each entry has the following attributes:
+  - `category` - (Optional) The name of the metric category to enable.
+  - `enabled` - (Optional) Whether the metric entry is enabled. Defaults to `true`.
+  - `retention_policy` - (Optional) The retention policy for the metric entry, with the same `days` and `enabled` attributes as `logs.retention_policy`.
+- `log_analytics_destination_type` - (Optional) The destination type for the diagnostic setting. Possible values are `Dedicated` and `AzureDiagnostics`. Defaults to `Dedicated`.
+- `workspace_resource_id` - (Optional) The resource ID of the log analytics workspace to send logs and metrics to.
+- `storage_account_resource_id` - (Optional) The resource ID of the storage account to send logs and metrics to.
+- `event_hub_authorization_rule_resource_id` - (Optional) The resource ID of the event hub authorization rule to send logs and metrics to.
+- `event_hub_name` - (Optional) The name of the event hub. If none is specified, the default event hub will be selected.
+- `marketplace_partner_resource_id` - (Optional) The full ARM resource ID of the Marketplace resource to which you would like to send Diagnostic Logs.
+DESCRIPTION
+  nullable    = false
 
   validation {
     condition     = alltrue([for _, v in var.diagnostic_settings : contains(["Dedicated", "AzureDiagnostics"], v.log_analytics_destination_type)])
@@ -70,35 +92,6 @@ variable "diagnostic_settings" {
     ])
     error_message = "Each `event_hub_authorization_rule_resource_id` must be a valid Event Hub namespace authorization rule resource ID, or null."
   }
-  description = <<DESCRIPTION
-A map of diagnostic settings to create on the resource. The map key is deliberately arbitrary to avoid issues where map keys maybe unknown at plan time.
-
-- `name` - (Optional) The name of the diagnostic setting. One will be generated if not set, however this will not be unique if you want to create multiple diagnostic setting resources.
-- `logs` - (Optional) A set of log entries to send to the destination. Each entry has the following attributes:
-  - `category` - (Optional) The name of a specific log category to enable. Mutually exclusive with `category_group`.
-  - `category_group` - (Optional) The name of a log category group to enable (for example, `allLogs` or `audit`). Mutually exclusive with `category`.
-  - `enabled` - (Optional) Whether the log entry is enabled. Defaults to `true`.
-  - `retention_policy` - (Optional) The retention policy for the log entry.
-    - `days` - (Optional) The retention period in days. Defaults to `0` (retain indefinitely).
-    - `enabled` - (Optional) Whether the retention policy is enabled. Defaults to `false`.
-- `metrics` - (Optional) A set of metric entries to send to the destination. Each entry has the following attributes:
-  - `category` - (Optional) The name of the metric category to enable.
-  - `enabled` - (Optional) Whether the metric entry is enabled. Defaults to `true`.
-  - `retention_policy` - (Optional) The retention policy for the metric entry, with the same `days` and `enabled` attributes as `logs.retention_policy`.
-- `log_analytics_destination_type` - (Optional) The destination type for the diagnostic setting. Possible values are `Dedicated` and `AzureDiagnostics`. Defaults to `Dedicated`.
-- `workspace_resource_id` - (Optional) The resource ID of the log analytics workspace to send logs and metrics to.
-- `storage_account_resource_id` - (Optional) The resource ID of the storage account to send logs and metrics to.
-- `event_hub_authorization_rule_resource_id` - (Optional) The resource ID of the event hub authorization rule to send logs and metrics to.
-- `event_hub_name` - (Optional) The name of the event hub. If none is specified, the default event hub will be selected.
-- `marketplace_partner_resource_id` - (Optional) The full ARM resource ID of the Marketplace resource to which you would like to send Diagnostic Logs.
-DESCRIPTION
-}
-
-variable "private_endpoints_manage_dns_zone_group" {
-  type        = bool
-  default     = true
-  nullable    = false
-  description = "Whether to manage private DNS zone groups with this module. If set to false, you must manage private DNS zone groups externally, e.g. using Azure Policy."
 }
 
 variable "private_endpoints" {
@@ -137,7 +130,6 @@ variable "private_endpoints" {
     })), {})
   }))
   default     = {}
-  nullable    = false
   description = <<DESCRIPTION
 A map of private endpoints to create on the Key Vault. The map key is deliberately arbitrary to avoid issues where map keys maybe unknown at plan time.
 
@@ -171,6 +163,7 @@ A map of private endpoints to create on the Key Vault. The map key is deliberate
   - `private_ip_address` - The private IP address of the IP configuration.
   - `member_name` - (Optional) The private IP configuration member name.
 DESCRIPTION
+  nullable    = false
 
   validation {
     condition = alltrue([
@@ -208,6 +201,13 @@ DESCRIPTION
   }
 }
 
+variable "private_endpoints_manage_dns_zone_group" {
+  type        = bool
+  default     = true
+  description = "Whether to manage private DNS zone groups with this module. If set to false, you must manage private DNS zone groups externally, e.g. using Azure Policy."
+  nullable    = false
+}
+
 variable "role_assignments" {
   type = map(object({
     name                                   = optional(string, null)
@@ -221,7 +221,6 @@ variable "role_assignments" {
     principal_type                         = optional(string, null)
   }))
   default     = {}
-  nullable    = false
   description = <<DESCRIPTION
 A map of role assignments to create on the Key Vault. The map key is deliberately arbitrary to avoid issues where map keys maybe unknown at plan time.
 
@@ -237,6 +236,7 @@ A map of role assignments to create on the Key Vault. The map key is deliberatel
 
 > Note: only set `skip_service_principal_aad_check` to true if you are assigning a role to a service principal.
 DESCRIPTION
+  nullable    = false
 
   validation {
     condition = alltrue([
