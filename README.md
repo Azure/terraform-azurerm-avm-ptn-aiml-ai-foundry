@@ -36,7 +36,13 @@ ownership and encryption inputs unchanged during the move.
    and grants, and project grants. Provider conversion
    still requires a successful Azure read. If conversion fails, use the import
    procedure below rather than accepting replacement.
-3. Adopt previously inline DNS groups and remap Storage extensions as applicable.
+3. Check each module-managed Key Vault's **actual SKU** in Azure. Version
+   0.14.0 did not forward the `sku` input to the vault module, which defaulted
+   to Premium. Version 0.15.0 honors the input and defaults to Standard.
+   For an existing Premium vault, set `sku = "premium"` in its
+   `key_vault_definition` entry before planning. A successful state move
+   alone does not prevent an in-place SKU change.
+4. Adopt previously inline DNS groups and remap Storage extensions as applicable.
    Run `terraform plan -out=upgrade.tfplan` and inspect `terraform show upgrade.tfplan`.
    Stop on unexpected deletion, replacement, encryption or access changes.
    Apply only a reviewed plan and run a second plan to confirm no drift before
@@ -78,7 +84,9 @@ or `azapi_resource.private_dns_zone_groups["sql"]`.
 ### Storage extensions and other unsupported moves
 
 Storage 0.11.0 moves the account itself, but extensions may require per-key
-adoption. The following paths are relative to `module.foundry.module.storage_account["primary"]`:
+adoption. Terraform may also report deletion of the old Storage module's
+`time_sleep.wait_for_rbac`. This removes a local wait, not an Azure resource.
+The following paths are relative to `module.foundry.module.storage_account["primary"]`:
 
 | Previous binding | Destination |
 | --- | --- |
