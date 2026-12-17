@@ -42,18 +42,40 @@ ownership and encryption inputs unchanged during the move.
    Apply only a reviewed plan and run a second plan to confirm no drift before
    removing any now-unused provider configuration.
 
-AzureRM stored DNS zone groups inside the endpoint. For each **module-managed**
-group, import its actual child ARM ID, not the zone ID. Never import groups owned
-by Azure Policy. Replace `module.foundry` and `primary` with your module and key.
-Inside the pattern the new group addresses are
+### Adopt existing private DNS zone groups
+
+Skip this step if you have no inline DNS groups managed by the module. Do not
+import groups managed by Azure Policy or another deployment. AzureRM stored the
+group inside the endpoint, so it has no separate state address for a `moved`
+block. Moving the endpoint does not adopt the group.
+
+Before planning the upgrade, add one `import` block per existing module-managed
+group to your **root configuration**. Use the actual group ARM ID from Azure,
+not a zone ID. Replace the placeholders, module address and keys with yours.
+The ID must be known at plan time. For the Foundry endpoint:
+
+```hcl
+import {
+  to = module.foundry.azapi_resource.private_dns_zone_group["foundry"]
+  id = "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Network/privateEndpoints/<endpoint-name>/privateDnsZoneGroups/<group-name>"
+}
+```
+
+Use a configuration-driven import because `terraform import` can fail with
+`Invalid for_each argument` while the endpoint move is pending. The import
+block lets Terraform plan the import and the moves together. Verify that the
+plan imports the existing group rather than creating it. Configuration names
+may change in place; verify the group ID and all zone IDs are unchanged.
+After applying the reviewed plan, remove the temporary import blocks and
+confirm a refreshed plan reports no changes.
+
+Inside the pattern the group addresses are
 `azapi_resource.private_dns_zone_group["foundry"]`,
 `azapi_resource.private_dns_zone_group["search:primary"]` and, under each
 Key Vault or Cosmos DB module, `azapi_resource.private_dns_zone_groups["vault"]`
 or `azapi_resource.private_dns_zone_groups["sql"]`.
 
-```powershell
-terraform import 'module.foundry.azapi_resource.private_dns_zone_group["foundry"]' "$endpointId/privateDnsZoneGroups/$groupName"
-```
+### Storage extensions and other unsupported moves
 
 Storage 0.11.0 moves the account itself, but extensions may require per-key
 adoption. The following paths are relative to `module.foundry.module.storage_account["primary"]`:
