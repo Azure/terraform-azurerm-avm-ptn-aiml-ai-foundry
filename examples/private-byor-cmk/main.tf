@@ -211,7 +211,7 @@ resource "azapi_resource" "bastion_host" {
 
 module "virtual_machine" {
   source  = "Azure/avm-res-compute-virtualmachine/azurerm"
-  version = "0.22.1"
+  version = "0.23.0"
 
   location            = azapi_resource.resource_group.location
   name                = module.naming.names.compute_virtual_machine.name_unique
